@@ -186,25 +186,41 @@ test('web service uses the authoritative status and provider-neutral request rou
     assert.doesNotMatch(service, /\/auth\/me/);
 });
 
-test('request UI shows provider-specific versioned consent but submits one aggregate action', () => {
+test('request UI selects and submits exactly one provider with provider-scoped consent and retry state', () => {
     const panel = read('src/components/wallet/VirtualAccountProvisioningPanel.tsx');
     assert.match(panel, /I consent to <strong>\{label\}<\/strong> creating and maintaining a permanent bank transfer account/);
     assert.match(panel, /Consent version \{consentVersion/);
     assert.match(panel, /isValidVirtualAccountConsent\(provider, status\)/);
     assert.match(panel, /PERMANENT_VIRTUAL_ACCOUNT_CONSENT_VERSION/);
-    assert.match(panel, /!allowedBanks\.includes\(selectedBanks\[provider\]\)/);
+    assert.match(panel, /data-request-provider=\{provider\}/);
+    assert.match(panel, /providers: \[provider\]/);
     assert.match(panel, /preferredBank: selectedBanks\[provider\]/);
-    assert.match(panel, /retryRejectedProviders/);
-    assert.match(panel, /const payload = buildPayload\(\)/);
+    assert.match(panel, /retryRejectedProviders: \[provider\]/);
+    assert.match(panel, /const payload = buildPayload\(provider\)/);
     assert.match(panel, /requestAccounts\(payload\)/);
     assert.match(panel, /Request Bank Account/);
-    assert.doesNotMatch(panel, /data-provision-provider|Choose an enabled provider/);
+    assert.match(panel, /const selectedStatus = providers\[selectedProvider\]/);
+    assert.doesNotMatch(panel, /for \(const \[provider, status\] of requestableEntries\)/);
 });
 
-test('dashboard displays active accounts only and has no empty, pending, failure, or request card', () => {
+test('virtual-account request service requires a scoped payload while GET remains authoritative', () => {
+    const service = read('src/services/wallet/walletService.ts');
+    const store = read('src/store/wallet/walletStore.js');
+    assert.match(service, /payload: VirtualAccountRequestPayload,/);
+    assert.doesNotMatch(service, /payload: VirtualAccountRequestPayload = \{\}/);
+    assert.match(store, /requestAccounts: async \(payload\)/);
+    assert.doesNotMatch(store, /requestAccounts: async \(payload = \{\}\)/);
+    assert.match(store, /const refreshed = await get\(\)\.fetchVirtualAccount\(\)/);
+    assert.doesNotMatch(store, /replaceVirtualAccounts\(result\.accounts\)/);
+});
+
+test('dashboard displays active accounts and bounded Monnify preparation state without a request action', () => {
     const dashboard = read('src/pages/user/UserDashboardPage.tsx');
     assert.match(dashboard, /usableVirtualAccounts\.length > 0 &&/);
-    assert.doesNotMatch(dashboard, /Request a funding account|setup in progress|account unavailable|usePendingVirtualAccountRefresh/);
+    assert.match(dashboard, /usePendingVirtualAccountRefresh/);
+    assert.match(dashboard, /Bank account being prepared/);
+    assert.match(dashboard, /monnifyStatus === 'awaiting_assignment'/);
+    assert.doesNotMatch(dashboard, /Request a funding account|account unavailable/);
 });
 
 test('pending refresh is bounded and session-owned stores replace authoritative account state', () => {

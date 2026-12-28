@@ -39,6 +39,7 @@ const VirtualAccountProvisioningPanel: React.FC<Props> = ({
         virtualAccountStatusError,
     } = useWalletStore();
     const [expanded, setExpanded] = React.useState(false);
+    const [selectedProvider, setSelectedProvider] = React.useState('');
     const [acceptedVersions, setAcceptedVersions] = React.useState<Record<string, string>>({});
     const [retryApproved, setRetryApproved] = React.useState<Record<string, boolean>>({});
     const [selectedBanks, setSelectedBanks] = React.useState<Record<string, string>>({});
@@ -77,6 +78,12 @@ const VirtualAccountProvisioningPanel: React.FC<Props> = ({
     ));
 
     React.useEffect(() => {
+        if (selectedProvider && !requestableEntries.some(([provider]) => provider === selectedProvider)) {
+            setSelectedProvider('');
+        }
+    }, [providers, selectedProvider]);
+
+    React.useEffect(() => {
         setSelectedBanks((current) => {
             const next = { ...current };
             for (const [provider, status] of providerEntries) {
@@ -96,35 +103,41 @@ const VirtualAccountProvisioningPanel: React.FC<Props> = ({
         && (!showWhenAccountExists || providerEntries.every(([, status]) => status.status === 'active'))
     ) return null;
 
-    const buildPayload = (): VirtualAccountRequestPayload => {
+    const buildPayload = (provider: string): VirtualAccountRequestPayload => {
+        const status = providers[provider];
         const consents: NonNullable<VirtualAccountRequestPayload['consents']> = {};
-        for (const [provider, status] of requestableEntries) {
+        if (status) {
             const method = methodByProvider.get(provider);
             const allowedBanks = provider === 'paystack' && method
                 ? getEnvironmentBankSlugs(method.environment, method.virtualAccounts?.providerSlugs)
                 : [];
             if (
-                !isValidVirtualAccountConsent(provider, status)
-                || acceptedVersions[provider] !== PERMANENT_VIRTUAL_ACCOUNT_CONSENT_VERSION
-                || (provider === 'paystack' && !allowedBanks.includes(selectedBanks[provider]))
-            ) continue;
-            consents[provider] = {
-                granted: true,
-                version: PERMANENT_VIRTUAL_ACCOUNT_CONSENT_VERSION,
-                ...(provider === 'paystack' && selectedBanks[provider]
-                    ? { preferredBank: selectedBanks[provider] }
-                    : {}),
-            };
+                isValidVirtualAccountConsent(provider, status)
+                && acceptedVersions[provider] === PERMANENT_VIRTUAL_ACCOUNT_CONSENT_VERSION
+                && (provider !== 'paystack' || allowedBanks.includes(selectedBanks[provider]))
+            ) {
+                consents[provider] = {
+                    granted: true,
+                    version: PERMANENT_VIRTUAL_ACCOUNT_CONSENT_VERSION,
+                    ...(provider === 'paystack' && selectedBanks[provider]
+                        ? { preferredBank: selectedBanks[provider] }
+                        : {}),
+                };
+            }
         }
         return {
+            providers: [provider],
             ...(Object.keys(consents).length > 0 ? { consents } : {}),
-            retryRejectedProviders: requestableEntries
-                .filter(([provider, status]) => status.status === 'definitive_rejection' && retryApproved[provider])
-                .map(([provider]) => provider),
+            ...(status?.status === 'definitive_rejection' && retryApproved[provider]
+                ? { retryRejectedProviders: [provider] }
+                : {}),
         };
     };
 
-    const hasEligibleRequest = requestableEntries.some(([provider, status]) => {
+    const selectedStatus = providers[selectedProvider];
+    const hasEligibleRequest = Boolean(selectedStatus && (() => {
+        const provider = selectedProvider;
+        const status = selectedStatus;
         if (['eligible', 'transient_failure'].includes(status.status)) return true;
         if (status.status === 'definitive_rejection') return retryApproved[provider] === true;
         if (
@@ -137,16 +150,17 @@ const VirtualAccountProvisioningPanel: React.FC<Props> = ({
             ? getEnvironmentBankSlugs(method.environment, method.virtualAccounts?.providerSlugs)
             : [];
         return allowedBanks.includes(selectedBanks[provider]);
-    });
+    })());
 
     const submitRequest = async () => {
-        if (!hasEligibleRequest) return;
-        const payload = buildPayload();
-        setAcceptedVersions({});
-        setRetryApproved({});
+        if (!selectedProvider || !hasEligibleRequest) return;
+        const provider = selectedProvider;
+        const payload = buildPayload(provider);
         try {
             const result = await requestAccounts(payload);
             if (!result) return;
+            setAcceptedVersions((current) => ({ ...current, [provider]: '' }));
+            setRetryApproved((current) => ({ ...current, [provider]: false }));
             if (['active', 'partial', 'pending'].includes(result.status)) setExpanded(false);
             if (result.status === 'active') toast.success('Your bank transfer account is ready');
             else if (result.status === 'partial') toast.success('One account is ready; another provider needs attention');
@@ -165,7 +179,7 @@ const VirtualAccountProvisioningPanel: React.FC<Props> = ({
                 <div>
                     <h4 className="font-bold text-slate-900">Permanent bank transfer account</h4>
                     <p className="mt-1 text-xs font-medium leading-relaxed text-slate-500">
-                        One request asks every available account provider. Each provider completes independently.
+                        Choose one available provider. Each request and consent applies only to that provider.
                     </p>
                 </div>
             </div>
@@ -216,69 +230,86 @@ const VirtualAccountProvisioningPanel: React.FC<Props> = ({
                         <div className="space-y-4 rounded-xl border border-slate-200 bg-surface p-4">
                             {requestableEntries.map(([provider, status]) => {
                                 const label = formatVirtualAccountProvider(provider);
+                                const selected = selectedProvider === provider;
                                 const consentVersion = status.consent?.version || '';
                                 const method = methodByProvider.get(provider);
                                 const banks = provider === 'paystack' && method
                                     ? getEnvironmentBankSlugs(method.environment, method.virtualAccounts?.providerSlugs)
                                     : [];
-                                if (status.status === 'definitive_rejection') {
-                                    return (
-                                        <label key={provider} className="flex cursor-pointer items-start gap-3 rounded-xl border border-rose-100 bg-rose-50 p-3">
-                                            <input
-                                                type="checkbox"
-                                                data-retry-provider={provider}
-                                                checked={retryApproved[provider] === true}
-                                                onChange={(event) => setRetryApproved((current) => ({ ...current, [provider]: event.target.checked }))}
-                                                className="mt-0.5"
-                                            />
-                                            <span className="text-xs font-medium leading-relaxed text-rose-800">
-                                                Retry the rejected {label} request after confirming my profile details are correct.
-                                            </span>
-                                        </label>
-                                    );
-                                }
-                                if (status.status !== 'consent_required') return null;
-                                if (!isValidVirtualAccountConsent(provider, status)) {
-                                    return (
-                                        <p key={provider} className="rounded-xl border border-amber-100 bg-amber-50 p-3 text-xs font-medium text-amber-700">
-                                            {label} consent details are unavailable or outdated, so consent cannot be submitted.
-                                        </p>
-                                    );
-                                }
                                 return (
-                                    <div key={provider} className="space-y-3 rounded-xl border border-slate-200 p-3">
+                                    <div key={provider} className={`space-y-3 rounded-xl border p-3 ${selected ? 'border-brand-emerald bg-emerald-50/40' : 'border-slate-200'}`}>
                                         <label className="flex cursor-pointer items-start gap-3">
                                             <input
-                                                type="checkbox"
-                                                data-consent-provider={provider}
-                                                checked={Boolean(consentVersion) && acceptedVersions[provider] === consentVersion}
-                                                onChange={(event) => setAcceptedVersions((current) => ({
-                                                    ...current,
-                                                    [provider]: event.target.checked ? consentVersion : '',
-                                                }))}
+                                                type="radio"
+                                                name="virtual-account-provider"
+                                                value={provider}
+                                                data-request-provider={provider}
+                                                checked={selected}
+                                                onChange={() => setSelectedProvider(provider)}
                                                 className="mt-0.5"
                                             />
                                             <span className="text-xs font-medium leading-relaxed text-slate-700">
-                                                I consent to <strong>{label}</strong> creating and maintaining a permanent bank transfer account in my name for funding this wallet.
-                                                <span className="mt-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Consent version {consentVersion || 'unavailable'}</span>
+                                                Request a permanent account from <strong>{label}</strong>.
+                                                {status.status !== 'eligible' && (
+                                                    <span className="mt-1 block text-[10px] text-slate-500">{getVirtualAccountStatusMessage(provider, status)}</span>
+                                                )}
                                             </span>
                                         </label>
-                                        {provider === 'paystack' && (
-                                            banks.length > 0 ? (
-                                                <label className="block space-y-1">
-                                                    <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Preferred Paystack bank</span>
-                                                    <select
-                                                        aria-label="Paystack preferred bank"
-                                                        value={selectedBanks[provider] || banks[0]}
-                                                        onChange={(event) => setSelectedBanks((current) => ({ ...current, [provider]: event.target.value }))}
-                                                        className="w-full rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-brand-emerald"
-                                                    >
-                                                        {banks.map((bank) => <option key={bank} value={bank}>{formatBankSlug(bank)}</option>)}
-                                                    </select>
+                                        {selected && status.status === 'definitive_rejection' && (
+                                            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-rose-100 bg-rose-50 p-3">
+                                                <input
+                                                    type="checkbox"
+                                                    data-retry-provider={provider}
+                                                    checked={retryApproved[provider] === true}
+                                                    onChange={(event) => setRetryApproved((current) => ({ ...current, [provider]: event.target.checked }))}
+                                                    className="mt-0.5"
+                                                />
+                                                <span className="text-xs font-medium leading-relaxed text-rose-800">
+                                                    Retry the rejected {label} request after confirming my profile details are correct.
+                                                </span>
+                                            </label>
+                                        )}
+                                        {selected && status.status === 'consent_required' && !isValidVirtualAccountConsent(provider, status) && (
+                                            <p className="rounded-xl border border-amber-100 bg-amber-50 p-3 text-xs font-medium text-amber-700">
+                                                {label} consent details are unavailable or outdated, so consent cannot be submitted.
+                                            </p>
+                                        )}
+                                        {selected && status.status === 'consent_required' && isValidVirtualAccountConsent(provider, status) && (
+                                            <>
+                                                <label className="flex cursor-pointer items-start gap-3">
+                                                    <input
+                                                        type="checkbox"
+                                                        data-consent-provider={provider}
+                                                        checked={Boolean(consentVersion) && acceptedVersions[provider] === consentVersion}
+                                                        onChange={(event) => setAcceptedVersions((current) => ({
+                                                            ...current,
+                                                            [provider]: event.target.checked ? consentVersion : '',
+                                                        }))}
+                                                        className="mt-0.5"
+                                                    />
+                                                    <span className="text-xs font-medium leading-relaxed text-slate-700">
+                                                        I consent to <strong>{label}</strong> creating and maintaining a permanent bank transfer account in my name for funding this wallet.
+                                                        <span className="mt-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Consent version {consentVersion || 'unavailable'}</span>
+                                                    </span>
                                                 </label>
-                                            ) : (
-                                                <p className="text-xs font-medium text-amber-700">Paystack bank choices are unavailable for the active environment, so Paystack consent cannot be submitted.</p>
-                                            )
+                                                {provider === 'paystack' && (
+                                                    banks.length > 0 ? (
+                                                        <label className="block space-y-1">
+                                                            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Preferred Paystack bank</span>
+                                                            <select
+                                                                aria-label="Paystack preferred bank"
+                                                                value={selectedBanks[provider] || banks[0]}
+                                                                onChange={(event) => setSelectedBanks((current) => ({ ...current, [provider]: event.target.value }))}
+                                                                className="w-full rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-brand-emerald"
+                                                            >
+                                                                {banks.map((bank) => <option key={bank} value={bank}>{formatBankSlug(bank)}</option>)}
+                                                            </select>
+                                                        </label>
+                                                    ) : (
+                                                        <p className="text-xs font-medium text-amber-700">Paystack bank choices are unavailable for the active environment, so Paystack consent cannot be submitted.</p>
+                                                    )
+                                                )}
+                                            </>
                                         )}
                                     </div>
                                 );
@@ -296,7 +327,11 @@ const VirtualAccountProvisioningPanel: React.FC<Props> = ({
                                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-emerald px-4 py-3 text-xs font-bold text-white transition-colors hover:bg-brand-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {requestingVirtualAccounts ? <RotateCw size={15} className="animate-spin" /> : <Check size={15} />}
-                                {requestingVirtualAccounts ? 'Requesting...' : 'Confirm Request Bank Account'}
+                                {requestingVirtualAccounts
+                                    ? 'Requesting...'
+                                    : selectedProvider
+                                        ? `Request ${formatVirtualAccountProvider(selectedProvider)} Account`
+                                        : 'Select a Provider'}
                             </button>
                         </div>
                     )}

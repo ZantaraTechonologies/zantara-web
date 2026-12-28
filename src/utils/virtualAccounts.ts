@@ -51,6 +51,7 @@ export type VirtualAccountStatusResponse = {
 };
 
 export type VirtualAccountRequestPayload = {
+    providers: string[];
     consents?: Record<string, {
         granted: true;
         version: string;

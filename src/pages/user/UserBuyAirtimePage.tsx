@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import PurchaseLayout from "../../layouts/user/PurchaseLayout";
 import { Row, Input, SubmitButton } from "../../components/buy/Buy";
 import * as vtuService from "../../services/vtu/vtuService";
@@ -9,7 +9,7 @@ import SecurePinModal from "../../components/modals/SecurePinModal";
 import { toast } from "react-hot-toast";
 import { Phone, AlertCircle, Info, TriangleAlert } from "lucide-react";
 import apiClient from "../../services/api/apiClient";
-import { detectNetwork } from "../../utils/phoneValidation";
+import { detectNetwork, normalizeNigerianPhoneForForm } from "../../utils/phoneValidation";
 import { createOwnedRouteState, getSessionIdentity } from "../../utils/sessionRouteState";
 import { getVtuPurchasePresentation } from "../../utils/vtuPurchaseOutcome";
 import mtnLogo from "../../assets/mtn.webp";
@@ -60,6 +60,7 @@ const UserBuyAirtimePage: React.FC = () => {
     const [identitiesLoading, setIdentitiesLoading] = useState(true);
 
     const [phone, setPhone] = useState("");
+    const phoneEditedRef = useRef(false);
     const [amount, setAmount] = useState("");
     const [showPinModal, setShowPinModal] = useState(false);
     const [pinError, setPinError] = useState<string | null>(null);
@@ -89,7 +90,14 @@ const UserBuyAirtimePage: React.FC = () => {
         loadIdentities();
     }, []);
 
+    const registeredPhone = normalizeNigerianPhoneForForm(user?.phone || user?.phoneNumber);
+
+    useEffect(() => {
+        if (!phoneEditedRef.current && !phone && registeredPhone) setPhone(registeredPhone);
+    }, [phone, registeredPhone]);
+
     const handlePhoneChange = (val: string) => {
+        phoneEditedRef.current = true;
         setFormError(null);
         const cleanVal = val.replace(/\D/g, '').slice(0, 11);
         setPhone(cleanVal);
@@ -276,8 +284,8 @@ const UserBuyAirtimePage: React.FC = () => {
                                         Looks like an {detectedNetwork} number.
                                     </p>
                                 )}
-                                {(user?.phone || user?.phoneNumber) && !isMismatch && (
-                                    <button type="button" onClick={() => handlePhoneChange(user?.phone || user?.phoneNumber || "")}
+                                {registeredPhone && !isMismatch && (
+                                    <button type="button" onClick={() => setPhone(registeredPhone)}
                                         className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest hover:text-emerald-700 flex items-center gap-1.5 mt-2">
                                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse inline-block"></span>
                                         Use registered number

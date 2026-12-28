@@ -40,6 +40,14 @@ interface FieldMapRow {
     providerField: string;
 }
 
+const bodyFields = [
+    { key: 'balanceBody', method: 'balanceMethod', label: 'Balance', example: '{"email":"registered@example.com"}' },
+    { key: 'variationsBody', method: 'variationsMethod', label: 'Variations', example: '{"networkId":"1"}' },
+    { key: 'queryBody', method: 'queryMethod', label: 'Transaction query', example: '{"channel":"web"}' },
+    { key: 'verifyBody', method: 'verifyMethod', label: 'Customer verification', example: '{"country":"NG"}' },
+] as const;
+const acceptsBody = (method: string) => ['POST', 'PUT', 'PATCH'].includes(method);
+
 interface ProviderFormData {
     _id?: string;
     name: string;
@@ -75,6 +83,7 @@ interface ProviderFormData {
     balanceMethod: string;
     variationsMethod: string;
     verifyMethod: string;
+    requestBodies: Partial<Record<typeof bodyFields[number]['key'], string>>;
 
     // Universal Auth Configuration
     authHeaderName: string;
@@ -132,6 +141,7 @@ const initialFormState: ProviderFormData = {
     balanceMethod: 'GET',
     variationsMethod: 'GET',
     verifyMethod: 'POST',
+    requestBodies: {},
 
     authHeaderName: 'Authorization',
     authHeaderValue: 'Bearer {{apiKey}}',
@@ -230,6 +240,9 @@ const VendorGatewaysTab: React.FC = () => {
             balanceMethod: meta.balanceMethod || 'GET',
             variationsMethod: meta.variationsMethod || 'GET',
             verifyMethod: meta.verifyMethod || 'POST',
+            requestBodies: Object.fromEntries(bodyFields.map(({ key }) => [
+                key, meta[key] == null ? '' : JSON.stringify(meta[key], null, 2)
+            ])),
 
             authHeaderName: meta.authHeaderName !== undefined ? meta.authHeaderName : 'Authorization',
             authHeaderValue: meta.authHeaderValue !== undefined ? meta.authHeaderValue : 'Bearer {{apiKey}}',
@@ -363,6 +376,28 @@ const VendorGatewaysTab: React.FC = () => {
                 if (formData.balanceMethod) metadata.balanceMethod = formData.balanceMethod;
                 if (formData.variationsMethod) metadata.variationsMethod = formData.variationsMethod;
                 if (formData.verifyMethod) metadata.verifyMethod = formData.verifyMethod;
+
+                for (const { key, method, label } of bodyFields) {
+                    const text = formData.requestBodies[key]?.trim();
+                    if (!text || !acceptsBody(formData[method])) {
+                        // The update API merges metadata. Explicitly remove a previously saved body.
+                        if (editingProvider?.metadata?.[key] != null) metadata[key] = null;
+                        continue;
+                    }
+                    let body: unknown;
+                    try {
+                        body = JSON.parse(text);
+                    } catch {
+                        toast.error(`${label} request body must be valid JSON`);
+                        return;
+                    }
+                    if (!body || typeof body !== 'object' || Array.isArray(body)
+                        || Object.values(body).some(value => !['string', 'boolean'].includes(typeof value) && !Number.isFinite(value))) {
+                        toast.error(`${label} request body must be a flat JSON object with string, number or boolean values`);
+                        return;
+                    }
+                    metadata[key] = body;
+                }
 
                 // Auth
                 if (formData.authHeaderName.trim()) metadata.authHeaderName = formData.authHeaderName.trim();
@@ -882,6 +917,36 @@ const VendorGatewaysTab: React.FC = () => {
                                                             {HTTP_METHOD_OPTIONS.map(m => <option key={m} value={m}>{m}</option>)}
                                                         </select>
                                                     </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-4 pt-4 border-t border-slate-100">
+                                                <div>
+                                                    <h5 className="text-[11px] font-black text-slate-900 uppercase tracking-wider">Optional request bodies</h5>
+                                                    <p className="text-xs text-slate-500 mt-1">
+                                                        Choose POST, PUT or PATCH above to add a flat JSON object for that endpoint.
+                                                        Use only non-secret values. Keep credentials and templates in the authentication settings.
+                                                        Clear a field or switch to GET or DELETE to remove its saved body.
+                                                    </p>
+                                                </div>
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                    {bodyFields.map(({ key, method, label, example }) => (
+                                                        <div className="space-y-1.5" key={key}>
+                                                            <label htmlFor={key} className="text-[10px] font-black text-slate-600 uppercase tracking-widest">
+                                                                {label} request body (JSON)
+                                                            </label>
+                                                            <textarea
+                                                                id={key}
+                                                                rows={3}
+                                                                spellCheck={false}
+                                                                disabled={!acceptsBody(formData[method])}
+                                                                placeholder={acceptsBody(formData[method]) ? example : `Disabled for ${formData[method]}`}
+                                                                value={acceptsBody(formData[method]) ? formData.requestBodies[key] ?? '' : ''}
+                                                                onChange={e => setFormData({ ...formData, requestBodies: { ...formData.requestBodies, [key]: e.target.value } })}
+                                                                className="w-full bg-surface border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-indigo-500 disabled:bg-slate-100 disabled:cursor-not-allowed"
+                                                            />
+                                                        </div>
+                                                    ))}
                                                 </div>
                                             </div>
 

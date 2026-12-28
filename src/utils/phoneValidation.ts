@@ -15,6 +15,13 @@ export const NETWORK_PREFIXES: Record<string, string[]> = {
     ]
 };
 
+export const normalizeNigerianPhoneForForm = (value: unknown): string => {
+    const phone = String(value || '').trim();
+    if (/^0[789]\d{9}$/.test(phone)) return phone;
+    if (/^\+?234[789]\d{9}$/.test(phone)) return `0${phone.replace(/^\+?234/, '')}`;
+    return '';
+};
+
 /**
  * Detects the network based on phone number prefix.
  * @param phone Phone number string

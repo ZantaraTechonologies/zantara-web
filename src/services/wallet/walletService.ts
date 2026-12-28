@@ -147,7 +147,7 @@ export async function verifyFunding(reference: string): Promise<any> {
 }
 
 export async function requestVirtualAccounts(
-    payload: VirtualAccountRequestPayload = {},
+    payload: VirtualAccountRequestPayload,
 ): Promise<VirtualAccountRequestResponse> {
     const { data } = await API.post('/wallet/virtual-accounts/request', payload);
     if (!isVirtualAccountRequestResponse(data)) {

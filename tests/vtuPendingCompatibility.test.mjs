@@ -144,9 +144,17 @@ async function loadPurchaseHarness() {
                     export const buyExamPin = (body) => globalThis.__vtuPage.purchase('buyExamPin', body);
                 ` };
                 if (path === 'wallet') return { loader: 'js', contents: `export const useWalletStore = () => ({ balance: 100000, currency: '₦', fetchBalance: async () => globalThis.__vtuPage.balanceCalls++ });` };
-                if (path === 'auth') return { loader: 'js', contents: `export const useAuthStore = () => ({ user: { id: 'user-a', phone: '08030000000', email: 'user@example.test' } });` };
+                if (path === 'auth') return { loader: 'js', contents: `export const useAuthStore = () => ({ user: globalThis.__vtuPage.user || { id: 'user-a', phone: '08030000000', email: 'user@example.test' } });` };
                 if (path === 'api') return { loader: 'js', contents: `export default { get: async () => ({ data: { data: [globalThis.__vtuPage.identity] } }) };` };
-                if (path === 'phone') return { loader: 'js', contents: `export const detectNetwork = () => null;` };
+                if (path === 'phone') return { loader: 'js', contents: `
+                    export const detectNetwork = () => null;
+                    export const normalizeNigerianPhoneForForm = (value) => {
+                        const phone = String(value || '').trim();
+                        if (/^0[789]\\d{9}$/.test(phone)) return phone;
+                        if (/^\\+?234[789]\\d{9}$/.test(phone)) return '0' + phone.replace(/^\\+?234/, '');
+                        return '';
+                    };
+                ` };
                 if (path === 'route-state') return { loader: 'js', contents: `export const getSessionIdentity = (user) => user.id; export const createOwnedRouteState = (_owner, value) => value;` };
                 if (path === 'router') return { loader: 'js', contents: `export const useNavigate = () => (...args) => globalThis.__vtuPage.navigations.push(args);` };
                 if (path === 'toast') return { loader: 'js', contents: `export const toast = { success: (message) => globalThis.__vtuPage.toasts.push(['success', message]), error: (message) => globalThis.__vtuPage.toasts.push(['error', message]) };` };
@@ -175,6 +183,11 @@ async function loadPurchaseHarness() {
                     root = createRoot(container());
                     await act(async () => { root.render(<Page />); });
                     await wait();
+                    await wait();
+                }
+                export async function rerender(flow) {
+                    const Page = pages[flow];
+                    await act(async () => { root.render(<Page />); });
                     await wait();
                 }
                 export async function wait(ms = 0) {
@@ -206,6 +219,8 @@ async function loadPurchaseHarness() {
                     await wait();
                 }
                 export const text = () => container().textContent;
+                export const inputValue = (placeholder) => [...container().querySelectorAll('input')]
+                    .find((node) => node.placeholder === placeholder)?.value;
                 export async function unmount() {
                     if (root) await act(async () => { root.unmount(); });
                     root = null;
@@ -432,6 +447,74 @@ for (const [flow, config] of Object.entries(flows)) {
         assert.equal(rendered.includes('retry'), false);
     });
 }
+
+test('airtime autofills and localizes the registered +234 number', async () => {
+    globalThis.__vtuPage = {
+        identity: flows.airtime.identity,
+        plan: { variation_code: 'test-plan', variation_amount: 100, name: 'Test Plan' },
+        user: { id: 'user-a', phone: '+2348012345678' },
+        navigations: [],
+        toasts: [],
+        balanceCalls: 0,
+        purchase: async () => ({}),
+    };
+
+    await purchaseHarness.mount('airtime');
+
+    assert.equal(purchaseHarness.inputValue('08012345678'), '08012345678');
+});
+
+test('data autofills and localizes the registered canonical 234 number', async () => {
+    globalThis.__vtuPage = {
+        identity: flows.data.identity,
+        plan: { variation_code: 'test-plan', variation_amount: 100, name: 'Test Plan' },
+        user: { id: 'user-a', phoneNumber: '2348012345678' },
+        navigations: [],
+        toasts: [],
+        balanceCalls: 0,
+        purchase: async () => ({}),
+    };
+
+    await purchaseHarness.mount('data');
+
+    assert.equal(purchaseHarness.inputValue('08012345678'), '08012345678');
+});
+
+test('registered-number hydration does not overwrite an airtime recipient edit', async () => {
+    globalThis.__vtuPage = {
+        identity: flows.airtime.identity,
+        plan: { variation_code: 'test-plan', variation_amount: 100, name: 'Test Plan' },
+        user: { id: 'user-a', phone: '' },
+        navigations: [],
+        toasts: [],
+        balanceCalls: 0,
+        purchase: async () => ({}),
+    };
+    await purchaseHarness.mount('airtime');
+    await purchaseHarness.input('08012345678', '08035551234');
+
+    globalThis.__vtuPage.user = { id: 'user-a', phone: '+2348012345678' };
+    await purchaseHarness.rerender('airtime');
+
+    assert.equal(purchaseHarness.inputValue('08012345678'), '08035551234');
+});
+
+test('cable renders a clean numbered package label with the Zantara selling price', async () => {
+    globalThis.__vtuPage = {
+        identity: flows.cable.identity,
+        plan: { variation_code: 'dstv-101', variation_amount: 20100, name: 'DStv Compact 101 - N19,800' },
+        navigations: [],
+        toasts: [],
+        balanceCalls: 0,
+        purchase: async () => ({}),
+    };
+
+    await purchaseHarness.mount('cable');
+
+    assert.match(purchaseHarness.text(), /DStv Compact 101/);
+    assert.match(purchaseHarness.text(), /₦20,100/);
+    assert.doesNotMatch(purchaseHarness.text(), /N19,800/);
+});
 
 test('normal HTTP 200 purchase success remains confirmed success', async () => {
     globalThis.__vtuPending = {

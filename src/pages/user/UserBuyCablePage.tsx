@@ -12,6 +12,7 @@ import { ServiceSkeleton } from "../../components/feedback/Skeletons";
 import apiClient from "../../services/api/apiClient";
 import { createOwnedRouteState, getSessionIdentity } from "../../utils/sessionRouteState";
 import { getVtuPurchasePresentation } from "../../utils/vtuPurchaseOutcome";
+import { formatCablePackageLabel } from "../../utils/cablePackagePresentation";
 
 const UserBuyCablePage: React.FC = () => {
     const { balance, currency, fetchBalance } = useWalletStore();
@@ -184,7 +185,7 @@ const UserBuyCablePage: React.FC = () => {
                     status: result.status,
                     message: result.message,
                     transaction: { 
-                        service: `${selectedIdentity?.name || 'Cable'} - ${purchasePlan.name}`, 
+                        service: `${selectedIdentity?.name || 'Cable'} - ${formatCablePackageLabel(purchasePlan.name)}`,
                         amount: Number(purchasePlan.variation_amount), 
                         target: smartcard, 
                         reference: result.reference,
@@ -201,7 +202,7 @@ const UserBuyCablePage: React.FC = () => {
                         status: 'timeout', 
                         message: 'This transaction is taking longer than expected. We are still processing it.', 
                         transaction: { 
-                            service: `${selectedIdentity?.name || 'Cable'} - ${purchasePlan.name}`, 
+                            service: `${selectedIdentity?.name || 'Cable'} - ${formatCablePackageLabel(purchasePlan.name)}`,
                             amount: Number(purchasePlan.variation_amount), 
                             target: smartcard, 
                             reference: 'PENDING_VERIFICATION', 
@@ -298,7 +299,7 @@ const UserBuyCablePage: React.FC = () => {
                                                         ? 'border-indigo-500 bg-indigo-50'
                                                         : 'border-slate-100 bg-slate-50 text-slate-700 hover:border-slate-200'
                                                 }`}>
-                                                <span className="font-bold text-xs truncate mr-2">{plan.name}</span>
+                                                <span className="font-bold text-xs truncate mr-2">{formatCablePackageLabel(plan.name)}</span>
                                                 <span className="font-extrabold text-xs shrink-0">{currency}{Number(plan.variation_amount).toLocaleString()}</span>
                                             </button>
                                         ))
@@ -331,7 +332,7 @@ const UserBuyCablePage: React.FC = () => {
                                 </div>
                                 <div className="flex justify-between">
                                     <span className="text-slate-500">Package</span>
-                                    <span className="font-bold text-slate-900 text-right max-w-[120px] truncate leading-tight">{selectedPlan?.name || '—'}</span>
+                                    <span className="font-bold text-slate-900 text-right max-w-[120px] truncate leading-tight">{selectedPlan ? formatCablePackageLabel(selectedPlan.name) : '—'}</span>
                                 </div>
                                 {previewPricing?.data?.savings > 0 && (
                                     <div className="flex justify-between">

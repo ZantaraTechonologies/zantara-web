@@ -33,6 +33,7 @@ import { useEarningsSummary } from '../../hooks/useReferral';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMyTransactions } from '../../hooks/useWallet';
 import { useNotifications } from '../../hooks/useNotifications';
+import { usePendingVirtualAccountRefresh } from '../../hooks/usePendingVirtualAccountRefresh';
 import { ListSkeleton, PageLoader } from '../../components/feedback/Skeletons';
 import { format } from 'date-fns';
 import { copyToClipboard, shareContent } from '../../utils/clipboard';
@@ -91,6 +92,7 @@ const UserDashboardPage: React.FC = () => {
         fetchVirtualAccount,
         fetchLinkedAccounts,
         virtualAccounts = [],
+        virtualAccountProviders = {},
     } = useWalletStore();
 
     const earningsRes = useEarningsSummary();
@@ -190,6 +192,13 @@ const UserDashboardPage: React.FC = () => {
 
     const handleCloseBroadcast = () => setShowBroadcast(false);
     const usableVirtualAccounts = virtualAccounts.filter(isUsableVirtualAccount);
+    const monnifyStatus = virtualAccountProviders.monnify?.status;
+    const monnifyPreparing = monnifyStatus === 'awaiting_assignment'
+        || monnifyStatus === 'reconciliation_required';
+    const { exhausted: accountRefreshExhausted } = usePendingVirtualAccountRefresh(
+        virtualAccountProviders,
+        fetchVirtualAccount,
+    );
 
     if (initialLoading) return <DashboardSkeleton />;
 
@@ -376,6 +385,26 @@ const UserDashboardPage: React.FC = () => {
                                 </div>
                             ))}
                         </div>
+                    )}
+                    {monnifyPreparing && (
+                        <Link
+                            to="/app/wallet/virtual-account"
+                            className="flex items-center gap-4 rounded-3xl border border-amber-200 bg-amber-50 p-5 text-amber-950 transition-colors hover:border-amber-300"
+                        >
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-amber-600 shadow-sm">
+                                <Building2 size={24} />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <p className="text-[10px] font-black uppercase tracking-widest text-amber-700">Monnify funding account</p>
+                                <h3 className="mt-1 text-sm font-bold">Bank account being prepared</h3>
+                                <p className="mt-1 text-xs text-amber-800">
+                                    {accountRefreshExhausted
+                                        ? 'Preparation is taking longer than expected. You can check the account page later.'
+                                        : 'We will display the verified bank details automatically when assignment is confirmed.'}
+                                </p>
+                            </div>
+                            <ChevronRight size={18} className="shrink-0 text-amber-600" />
+                        </Link>
                     )}
 
                     {/* Action Grid */}

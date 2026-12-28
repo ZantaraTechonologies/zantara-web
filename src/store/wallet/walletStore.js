@@ -148,7 +148,7 @@ export const useWalletStore = create((set, get) => ({
         }
     },
 
-    requestAccounts: async (payload = {}) => {
+    requestAccounts: async (payload) => {
         if (get().requestingVirtualAccounts) return null;
         const epoch = getSessionEpoch();
         set({ requestingVirtualAccounts: true, error: null });
