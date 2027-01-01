@@ -3,8 +3,6 @@ import React from 'react';
 import { Outlet } from 'react-router-dom';
 import Navbar from '../../components/navigation/Navbar';
 import Footer from '../../components/common/Footer';
-import { ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
 
 const AuthLayout = ({ children, title, subtitle }) => {
     return (
@@ -22,7 +20,6 @@ const AuthLayout = ({ children, title, subtitle }) => {
                 </div>
             </main>
             <Footer />
-            <ToastContainer position="top-right" autoClose={3000} hideProgressBar={false} newestOnTop closeOnClick rtl={false} pauseOnFocusLoss draggable pauseOnHover />
         </div>
     );
 };

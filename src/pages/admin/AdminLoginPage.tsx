@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { hasAnyRole } from '../../utils/access';
+import { toast } from 'react-hot-toast';
 import { 
     Lock,
     User,
@@ -38,13 +39,16 @@ const AdminLoginPage: React.FC = () => {
         try {
             await login({ identifier: credentials.username.trim(), password: credentials.password });
             if (!hasAnyRole(useAuthStore.getState().user, ['admin','superAdmin'])) {
+                toast.error('This account does not have administrator access.', { id: 'admin-login' });
                 navigate('/not-authorized', { replace: true });
                 return;
             }
+            toast.success('Signed in as administrator.', { id: 'admin-login' });
             navigate('/admin');
         } catch (err: any) {
             const msg = err?.response?.data?.message || err?.message || 'Invalid credentials. Access denied.';
             setErrorMsg(msg);
+            toast.error(msg, { id: 'admin-login' });
         } finally {
             setIsLoading(false);
         }

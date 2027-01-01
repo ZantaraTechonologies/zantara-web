@@ -55,7 +55,7 @@ const UserRegisterPage: React.FC = () => {
         e.preventDefault();
         
         if (!formData.agreeToTerms) {
-            toast.error('Please agree to the Terms of Service and Privacy Policy');
+            toast.error('Please agree to the Terms of Service and Privacy Policy', { id: 'registration' });
             return;
         }
 
@@ -63,6 +63,7 @@ const UserRegisterPage: React.FC = () => {
         setFieldErrors(validation.errors);
         if (!validation.valid) {
             setErrorMsg('Check the highlighted fields and try again.');
+            toast.error('Check the highlighted fields and try again.', { id: 'registration' });
             return;
         }
 
@@ -85,7 +86,7 @@ const UserRegisterPage: React.FC = () => {
             }
 
             const response = await register(buildRegistrationPayload(formData, legalAcceptances));
-            toast.success(`Registration successful! Welcome to ${settings.SITE_NAME}.`);
+            toast.success(`Registration successful! Welcome to ${settings.SITE_NAME}.`, { id: 'registration' });
             navigate(resolvePostAuthPath(response.onboarding, '/app'), { replace: true });
         } catch (err: any) {
             const data = err?.response?.data;
@@ -97,7 +98,7 @@ const UserRegisterPage: React.FC = () => {
             const msg = data?.message || err?.message || 'Registration failed. Please try again.';
             console.error('[Auth] Registration failed');
             setErrorMsg(msg);
-            toast.error(msg);
+            toast.error(msg, { id: 'registration' });
         } finally {
             setIsLoading(false);
         }

@@ -12,9 +12,10 @@ export function connectionResult(probe?: Probe, gateway = false) {
         && authenticated !== false && (!gateway || authenticated === true) && probe.mode !== 'ping';
     const auth = authenticated === false ? 'access denied' : passed && authenticated === true
         ? 'authenticated' : 'authentication unverified';
-    const outcome = passed ? 'Functional' : probe?.mode === 'ping' && probe.reachable === true
+    const reachabilityOnly = probe?.mode === 'ping' && probe.reachable === true && authenticated !== false;
+    const outcome = passed ? 'Functional' : reachabilityOnly
         ? 'Reachable only' : probe?.reachable === true ? 'Reachable; check failed' : 'Check failed; reachability unknown';
-    return { passed, label: `${outcome} · ${auth}` };
+    return { passed, reachabilityOnly, label: `${outcome} · ${auth}` };
 }
 
 export function credentialStatus(configured?: boolean, valid?: boolean) {

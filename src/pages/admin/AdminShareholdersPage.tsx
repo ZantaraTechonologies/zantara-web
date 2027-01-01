@@ -33,6 +33,7 @@ import { toast } from 'react-hot-toast';
 import { ListSkeleton } from '../../components/feedback/Skeletons';
 
 import { useFinancialRestriction } from '../../store/financialPolicy';
+import { isFinancialRestriction } from '../../utils/requestErrors';
 
 const AdminShareholdersPage: React.FC = () => {
     const restricted = useFinancialRestriction();
@@ -57,10 +58,10 @@ const AdminShareholdersPage: React.FC = () => {
                 if (res.data.success) {
                     toast.success(res.data.message);
                 } else {
-                    toast.error(res.data.message, { icon: '⚠️', duration: 5000 });
+                    toast(res.data.message || 'Distribution not confirmed.', { icon: '⚠️', duration: 5000 });
                 }
             },
-            onError: (err: any) => { if (!useFinancialRestriction.getState()) toast.error(err.message || 'Distribution not confirmed'); }
+            onError: (err: any) => { if (!isFinancialRestriction(err)) toast.error(err.message || 'Distribution not confirmed'); }
         });
     };
 
@@ -68,7 +69,7 @@ const AdminShareholdersPage: React.FC = () => {
         const note = window.prompt(`Enter admin note for ${action}:`);
         processExit({ id, action, adminNote: note || '' }, {
             onSuccess: () => toast.success(`Exit request ${action}`),
-            onError: (err: any) => { if (!useFinancialRestriction.getState()) toast.error(err.message || 'Action not confirmed'); }
+            onError: (err: any) => { if (!isFinancialRestriction(err)) toast.error(err.message || 'Action not confirmed'); }
         });
     };
 
@@ -76,7 +77,7 @@ const AdminShareholdersPage: React.FC = () => {
         const note = window.prompt(`Enter admin note for ${action}:`);
         processWithdrawal({ id, action, adminNote: note || '' }, {
             onSuccess: () => toast.success(`Withdrawal ${action}`),
-            onError: (err: any) => { if (!useFinancialRestriction.getState()) toast.error(err.message || 'Action not confirmed'); }
+            onError: (err: any) => { if (!isFinancialRestriction(err)) toast.error(err.message || 'Action not confirmed'); }
         });
     };
 

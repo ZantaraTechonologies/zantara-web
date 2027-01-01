@@ -12,7 +12,7 @@ import {
     Info
 } from 'lucide-react';
 import { useWalletStore } from '../../store/wallet/walletStore';
-import { toast } from 'react-hot-toast';
+import { copyToClipboard } from '../../utils/clipboard';
 import { useAuthStore } from '../../store/auth/authStore';
 import { getSessionIdentity, readOwnedRouteState } from '../../utils/sessionRouteState';
 
@@ -147,8 +147,7 @@ const TransactionStatusPage: React.FC = () => {
                                 </span>
                                 <button 
                                     onClick={() => {
-                                        navigator.clipboard.writeText(transaction.token.replace(/[^\d]/g, ''));
-                                        toast.success("Token copied to clipboard!");
+                                        void copyToClipboard(transaction.token.replace(/[^\d]/g, ''), 'Token copied to clipboard!');
                                     }}
                                     className="flex items-center gap-2 px-4 py-2 bg-surface text-emerald-600 rounded-lg text-[10px] font-bold uppercase tracking-widest shadow-sm hover:shadow-md transition-all border border-emerald-100"
                                 >

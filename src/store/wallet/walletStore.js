@@ -130,9 +130,11 @@ export const useWalletStore = create((set, get) => ({
             const data = await getLinkedAccounts();
             if (!isSessionEpochCurrent(epoch)) return;
             set({ linkedAccounts: data, loading: false });
+            return true;
         } catch (error) {
             if (!isSessionEpochCurrent(epoch)) return;
             set({ error: error.message, loading: false });
+            throw error;
         }
     },
 

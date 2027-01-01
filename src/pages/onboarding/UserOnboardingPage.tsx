@@ -54,7 +54,7 @@ function TransactionPinStep() {
         if (pinAlreadySet) return;
         const validationError = validatePin(pin, confirmPin);
         setError(validationError || '');
-        if (validationError) return;
+        if (validationError) return void toast.error(validationError, { id: 'pin-setup' });
 
         setSubmitting(true);
         try {
@@ -63,11 +63,11 @@ function TransactionPinStep() {
             setPin('');
             setConfirmPin('');
             await fetchMe();
-            toast.success('Transaction PIN created');
+            toast.success('Transaction PIN created', { id: 'pin-setup' });
         } catch (requestError: any) {
             setPin('');
             setConfirmPin('');
-            toast.error(requestError.response?.data?.message || 'Unable to create your transaction PIN');
+            toast.error(requestError.response?.data?.message || 'Unable to create your transaction PIN', { id: 'pin-setup' });
         } finally {
             setSubmitting(false);
         }

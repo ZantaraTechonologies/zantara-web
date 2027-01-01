@@ -15,6 +15,7 @@ import * as adminService from '../../services/admin/adminService';
 import { useWalletStore } from '../../store/wallet/walletStore';
 
 import { useFinancialRestriction } from '../../store/financialPolicy';
+import { isFinancialRestriction } from '../../utils/requestErrors';
 import { hasAnyRole } from '../../utils/access';
 import { useAuthStore } from '../../store/auth/authStore';
 
@@ -66,7 +67,7 @@ const AdminWithdrawalDetailPage: React.FC = () => {
             toast.success(`Withdrawal ${action === 'approve' ? 'approved' : 'rejected'} successfully`);
             loadWithdrawalDetails();
         } catch (err: any) {
-            if (!useFinancialRestriction.getState()) toast.error(err.message || 'Withdrawal decision not confirmed. Refresh the record.');
+            if (!isFinancialRestriction(err)) toast.error(err.message || 'Withdrawal decision not confirmed. Refresh the record.');
         } finally {
             setProcessingAction(null);
         }

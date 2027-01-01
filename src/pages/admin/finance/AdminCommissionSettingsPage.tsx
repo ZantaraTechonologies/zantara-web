@@ -101,6 +101,7 @@ const AdminCommissionSettingsPage: React.FC = () => {
             setSaving('caps');
             const res = await updateCommissionCaps(capSettings);
             if (res.success) toast.success("Integrity caps locked successfully");
+            else toast.error('Commission cap update not confirmed.');
         } catch (err: any) {
             toast.error(err.message || "Update failed");
         } finally {

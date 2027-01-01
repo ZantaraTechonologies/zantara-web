@@ -46,6 +46,7 @@ import { connectionResult, credentialStatus, displayDate, fundingEligibility, me
 import { credentialPatch, maskedCredential, metadataPatch } from '../../../utils/configurationEdits';
 import { useFinancialRestriction } from '../../../store/financialPolicy';
 import { isFinancialRestriction } from '../../../utils/requestErrors';
+import { reportConnection, reportDiagnosticFailure } from '../../../utils/diagnosticToast';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // PILOT FORM STYLE SYSTEM  ─  Payment Gateway modal
@@ -248,7 +249,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
     }, [selectedGateway, formIsCanonicalMonnify]);
 
     // ─── Data fetching ───────────────────────────────────────────────────────
-    const fetchData = useCallback(async () => {
+    const fetchData = useCallback(async (manual = false) => {
         const requestId = ++fetchRequestId.current;
         let gatewaysLoaded = false;
         try {
@@ -260,6 +261,13 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                 getFundingMethods(),
             ]);
             if (requestId !== fetchRequestId.current) return false;
+            if (manual) {
+                const complete = [gwRes, recRes, capRes].every(response => response.status === 'fulfilled'
+                    && response.value?.success === true && Array.isArray(response.value.data))
+                    && capRes.status === 'fulfilled' && capRes.value.data.length > 0 && funding.status === 'fulfilled';
+                if (complete) toast('Gateway records refreshed.', { id: 'gateway-refresh' });
+                else toast.error('Some gateway records could not be refreshed.', { id: 'gateway-refresh' });
+            }
             setMethods(funding.status === 'fulfilled' ? funding.value : null);
             setProbes({});
             if (gwRes.status === 'fulfilled' && gwRes.value?.success === true && Array.isArray(gwRes.value.data)) {
@@ -320,17 +328,21 @@ const AdminPaymentGatewaysPage: React.FC = () => {
 
     // ─── Action handlers ─────────────────────────────────────────────────────
     const handleTestConnection = async (gateway: PaymentGatewayItem) => {
+        const notice = toast.loading(`Testing ${gateway.name}…`, { id: `gateway-test-${gateway._id}` });
         try {
             setTestingId(gateway._id);
             const res = await testGatewayConnection(gateway._id);
             const result = connectionResult(res, true);
+            reportConnection(notice, gateway.name, result);
             const time = displayDate(res?.lastHealthCheck?.checkedAt);
             setProbes(prev => ({ ...prev, [gateway._id]: `${result.label} · ${time || 'time unavailable'}` }));
             if (time) setGateways(prev => prev.map(item => item._id === gateway._id
                 ? { ...item, lastHealthCheck: res.lastHealthCheck } : item));
         } catch (error: any) {
-            setProbes(prev => ({ ...prev, [gateway._id]: error.response?.data?.code === 'STAGING_SANDBOX_REQUIRED'
-                ? 'Staging requires a sandbox gateway.' : 'Test unavailable · authentication unverified' }));
+            const reason = error.response?.data?.code === 'STAGING_SANDBOX_REQUIRED'
+                ? 'Staging requires a sandbox gateway.' : 'Test unavailable · authentication unverified';
+            setProbes(prev => ({ ...prev, [gateway._id]: reason }));
+            reportDiagnosticFailure(notice, error, `${gateway.name}: ${reason}`);
         } finally {
             setTestingId(null);
         }
@@ -834,14 +846,14 @@ const AdminPaymentGatewaysPage: React.FC = () => {
     const handleFormSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         const credentials = credentialPatch(formCredentials);
-        if (!currentSpec) return void toast.error('Adapter registry unavailable. Refresh before editing.');
+        if (!currentSpec) return void toast.error('Adapter registry unavailable. Refresh before editing.', { id: 'gateway-save' });
         if (!selectedGateway && (formCode === 'monnify') !== (formAdapterType === 'monnify')) {
-            return void toast.error('Use the Monnify adapter and canonical Monnify code together.');
+            return void toast.error('Use the Monnify adapter and canonical Monnify code together.', { id: 'gateway-save' });
         }
-        if (!credentials || Object.values(formMetadata).some(maskedCredential)) return void toast.error('Enter new values, not masked credentials.');
+        if (!credentials || Object.values(formMetadata).some(maskedCredential)) return void toast.error('Enter new values, not masked credentials.', { id: 'gateway-save' });
         if (formStatus === 'active' && currentSpec.credentialFields.some(field => field.required && !credentials[field.key] &&
             !(field.key === 'secretKey' ? selectedGateway?.secretKeyValid : field.key === 'publicKey' ? selectedGateway?.publicKeyConfigured : selectedGateway?.webhookSecretValid))) {
-            return void toast.error('Configure the required credentials before activating.');
+            return void toast.error('Configure the required credentials before activating.', { id: 'gateway-save' });
         }
 
         let confirmEnvironmentChange: 'create-live' | 'test-to-live' | undefined;
@@ -881,21 +893,24 @@ const AdminPaymentGatewaysPage: React.FC = () => {
 
             if (selectedGateway) {
                 const changes = metadataPatch(payload, { ...selectedGateway, publicKey: undefined, metadata: undefined, baseUrl: selectedGateway.baseUrl || '' });
-                if (!Object.keys(changes).length) return closeEditor();
+                if (!Object.keys(changes).length) {
+                    toast('No gateway changes to save.', { id: 'gateway-save' });
+                    return closeEditor();
+                }
                 const result = await updatePaymentGateway(selectedGateway._id, changes);
                 if (result?.success !== true) throw new Error('Update not confirmed. Refresh before retrying.');
-                toast.success(`${formName} updated successfully`);
+                toast.success(`${formName} updated successfully`, { id: 'gateway-save' });
             } else {
                 payload.code = formCode.toLowerCase().trim();
                 const result = await createPaymentGateway(payload);
                 if (result?.success !== true) throw new Error('Creation not confirmed. Refresh before retrying.');
-                toast.success(`Payment gateway ${formName} registered successfully`);
+                toast.success(`Payment gateway ${formName} registered successfully`, { id: 'gateway-save' });
             }
 
             closeEditor();
             fetchData();
         } catch (error: any) {
-            toast.error(error.response?.data?.message || error.message || 'Failed to save gateway configuration');
+            toast.error(error.response?.data?.message || error.message || 'Failed to save gateway configuration', { id: 'gateway-save' });
         } finally {
             setSaving(false);
         }
@@ -926,7 +941,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-3">
                     <button
-                        onClick={fetchData}
+                        onClick={() => fetchData(true)}
                         disabled={loading}
                         className="px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 transition-all flex items-center gap-2 shadow-sm"
                     >
@@ -957,7 +972,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                         </span>
                     </div>
                     <button
-                        onClick={fetchData}
+                        onClick={() => fetchData(true)}
                         disabled={loading}
                         className="shrink-0 px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold transition-all disabled:opacity-50"
                     >

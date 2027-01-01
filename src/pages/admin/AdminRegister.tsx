@@ -2,8 +2,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import API from "../../services/api/apiClient";
-import { toast, ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { toast } from 'react-hot-toast';
 import { ClipLoader } from "react-spinners";
 import { Eye, EyeOff } from "lucide-react";
 import AuthLayout from "../../layouts/auth/AuthLayout";

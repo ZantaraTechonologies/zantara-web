@@ -21,6 +21,7 @@ export const useMarkAsRead = () => {
     return useMutation({
         mutationKey: privateQueryKey(userId, 'mark-notification-read'),
         mutationFn: (id: string) => notificationService.markAsRead(id),
+        onError: () => { toast.error('Could not mark notification as read.', { id: 'notification-read' }); },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: privateQueryKey(userId, 'my-notifications') });
         }
@@ -34,8 +35,9 @@ export const useMarkAllAsRead = () => {
     return useMutation({
         mutationKey: privateQueryKey(userId, 'mark-all-notifications-read'),
         mutationFn: notificationService.markAllAsRead,
+        onError: () => { toast.error('Could not mark all notifications as read.', { id: 'notifications-read-all' }); },
         onSuccess: () => {
-            toast.success('All notifications marked as read');
+            toast.success('All notifications marked as read', { id: 'notifications-read-all' });
             queryClient.invalidateQueries({ queryKey: privateQueryKey(userId, 'my-notifications') });
         }
     });

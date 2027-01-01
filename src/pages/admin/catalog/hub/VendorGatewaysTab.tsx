@@ -20,6 +20,7 @@ import { CardSkeleton } from '../../../../components/feedback/Skeletons';
 import { toast } from 'react-hot-toast';
 import { balanceView, connectionResult, credentialStatus } from '../../../../utils/integrationStatus';
 import { credentialPatch, metadataPatch } from '../../../../utils/configurationEdits';
+import { reportConnection, reportDiagnosticFailure } from '../../../../utils/diagnosticToast';
 
 interface Provider {
     _id: string;
@@ -199,6 +200,7 @@ const VendorGatewaysTab: React.FC = () => {
             setBalances({});
         } catch (err) {
             setLoadFailed(true);
+            reportDiagnosticFailure('providers-load', err, 'Unable to load providers.');
         } finally {
             setLoading(false);
         }
@@ -279,17 +281,20 @@ const VendorGatewaysTab: React.FC = () => {
 
     const handleCheckBalance = async (id: string) => {
         setCheckingId(id);
+        const notice = toast.loading('Checking provider balance…', { id: `balance-${id}` });
         try {
             const res = await apiClient.get(`/admin/providers/${id}/balance`);
             const view = balanceView(res.data, res.data?.success === true);
             if (!view.verified || res.data.data?._id !== id) throw new Error();
             setProviders(prev => prev.map(item => item._id === id ? res.data.data : item));
             setBalances(prev => ({ ...prev, [id]: view }));
+            toast.success(`Verified provider balance: ${view.value}`, { id: notice });
         } catch (err: any) {
             const cached = providers.find(item => item._id === id);
             const failure = err.response?.data;
             const view = balanceView(failure?.data?._id === id ? failure.data : cached || {});
             setBalances(prev => ({ ...prev, [id]: { ...view, detail: `Refresh failed. ${view.detail}` } }));
+            reportDiagnosticFailure(notice, err, 'Could not verify the current provider balance.');
         } finally {
             setCheckingId(null);
         }
@@ -297,11 +302,15 @@ const VendorGatewaysTab: React.FC = () => {
 
     const handleTestConnection = async (id: string) => {
         setTestingProviderId(id);
+        const name = providers.find(provider => provider._id === id)?.name || 'Provider';
+        const notice = toast.loading(`Testing ${name}…`, { id: `provider-test-${id}` });
         try {
             const res = await apiClient.post(`/admin/providers/${id}/test-connection`);
             const result = connectionResult(res.data);
+            reportConnection(notice, name, result);
             setProbes(prev => ({ ...prev, [id]: `${result.label} · ${new Date().toLocaleString()}` }));
-        } catch {
+        } catch (error) {
+            reportDiagnosticFailure(notice, error, `${name}: connection test unavailable.`);
             setProbes(prev => ({ ...prev, [id]: 'Check failed · authentication unverified' }));
         } finally {
             setTestingProviderId(null);
@@ -336,12 +345,12 @@ const VendorGatewaysTab: React.FC = () => {
 
         // Validation for new provider creation
         if (!editingProvider && !formData.apiKey.trim()) {
-            toast.error("API Key is required for new provider integration");
+            toast.error('API Key is required for new provider integration', { id: 'provider-save' });
             return;
         }
 
         const credentials = credentialPatch({ apiKey: formData.apiKey, secretKey: formData.secretKey, publicKey: formData.publicKey });
-        if (!credentials) return void toast.error('Enter new credentials, not masked values. Leave blank to keep existing values.');
+        if (!credentials) return void toast.error('Enter new credentials, not masked values. Leave blank to keep existing values.', { id: 'provider-save' });
         if (clearPublic && !window.confirm('Remove the saved public key?')) return;
         setIsSaving(true);
         try {
@@ -361,7 +370,7 @@ const VendorGatewaysTab: React.FC = () => {
                     const zKey = row.zantaraField.trim();
                     const pKey = row.providerField.trim();
                     if (!!zKey !== !!pKey || Object.hasOwn(fieldMap, zKey) || Object.hasOwn(Object.prototype, zKey)) {
-                        return void toast.error('Complete each mapping and use unique field names.');
+                        return void toast.error('Complete each mapping and use unique field names.', { id: 'provider-save' });
                     }
                     if (zKey && pKey) {
                         fieldMap[zKey] = pKey;
@@ -406,12 +415,12 @@ const VendorGatewaysTab: React.FC = () => {
                     try {
                         body = JSON.parse(text);
                     } catch {
-                        toast.error(`${label} request body must be valid JSON`);
+                        toast.error(`${label} request body must be valid JSON`, { id: 'provider-save' });
                         return;
                     }
                     if (!body || typeof body !== 'object' || Array.isArray(body)
                         || Object.values(body).some(value => !['string', 'boolean'].includes(typeof value) && !Number.isFinite(value))) {
-                        toast.error(`${label} request body must be a flat JSON object with string, number or boolean values`);
+                        toast.error(`${label} request body must be a flat JSON object with string, number or boolean values`, { id: 'provider-save' });
                         return;
                     }
                     metadata[key] = body;
@@ -447,20 +456,23 @@ const VendorGatewaysTab: React.FC = () => {
 
             if (editingProvider?._id) {
                 const changes = metadataPatch(payload, { ...editingProvider, publicKey: undefined, metadata: undefined });
-                if (!Object.keys(changes).length) return closeEditor();
+                if (!Object.keys(changes).length) {
+                    toast('No provider changes to save.', { id: 'provider-save' });
+                    return closeEditor();
+                }
                 const result = await apiClient.put(`/admin/providers/${editingProvider._id}`, changes);
                 if (result.data?.success !== true) throw new Error();
-                toast.success("Provider configuration updated");
+                toast.success('Provider configuration updated', { id: 'provider-save' });
             } else {
                 const result = await apiClient.post('/admin/providers', payload);
                 if (result.data?.success !== true) throw new Error();
-                toast.success("New provider integrated successfully");
+                toast.success('Provider configuration saved', { id: 'provider-save' });
             }
 
             closeEditor();
             loadProviders();
         } catch (err: any) {
-            toast.error(err.response?.data?.message || "Operation failed");
+            toast.error(err.response?.data?.message || 'Provider save not confirmed.', { id: 'provider-save' });
         } finally {
             setIsSaving(false);
         }

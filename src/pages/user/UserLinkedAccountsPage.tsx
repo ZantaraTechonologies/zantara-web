@@ -97,8 +97,11 @@ const UserLinkedAccountsPage: React.FC = () => {
 
     const handleDelete = async (id: string) => {
         if (window.confirm('Are you sure you want to unlink this bank account?')) {
-            await removeAccount(id);
-            toast('Account unlinked.', { icon: 'ℹ️' });
+            try {
+                if (await removeAccount(id)) toast('Account unlinked.');
+            } catch {
+                toast.error('Unable to confirm unlinking. Refresh your accounts.');
+            }
         }
     };
 

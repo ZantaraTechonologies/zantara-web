@@ -72,12 +72,11 @@ const AdminSettingsPage: React.FC = () => {
         setSaving(true);
         try {
             const res = await apiClient.post('/admin/settings/business', settings);
-            if (res.data.success) {
-                toast.success("Settings saved successfully!");
-                await Promise.all([loadSettings(), refetchSiteSettings()]);
-            }
+            if (res.data?.success !== true) throw new Error();
+            toast.success('Settings saved successfully!', { id: 'business-settings' });
+            await Promise.all([loadSettings(), refetchSiteSettings()]);
         } catch (err: any) {
-            toast.error(err.response?.data?.message || "Failed to update settings");
+            toast.error(err.response?.data?.message || 'Settings update not confirmed.', { id: 'business-settings' });
         } finally {
             setSaving(false);
         }

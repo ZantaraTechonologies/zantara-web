@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { toast } from 'react-hot-toast';
+import { reportDiagnosticFailure } from '../../../utils/diagnosticToast';
 import { CreditCard, ExternalLink, RefreshCcw, Wallet, Zap } from 'lucide-react';
 import { getBusinessWallet } from '../../../services/admin/adminBusinessService';
 import { displayDate, passiveState } from '../../../utils/integrationStatus';
@@ -24,6 +26,7 @@ export default function AdminSystemWalletPage() {
 
     // /business/wallet performs external balance requests. Never prefetch it.
     const fetchWalletData = async () => {
+        const id = toast.loading('Checking balances…', { id: 'system-balances' });
         setLoading(true);
         setError(false);
         setData(null);
@@ -32,7 +35,13 @@ export default function AdminSystemWalletPage() {
             if (response?.success !== true || !Number.isFinite(response.data?.platformBalance)
                 || !Number.isFinite(response.data.reservedPayouts)) throw new Error();
             setData(response.data);
-        } catch {
+            const snapshot: Snapshot = response.data;
+            if (snapshot.gatewayStatus === 'online' && snapshot.apiVendorStatus === 'online'
+                && Number.isFinite(snapshot.gatewayBalance) && Number.isFinite(snapshot.apiVendorBalance) && displayDate(snapshot.lastBalanceCheck)) {
+                toast.success('Gateway and provider balances verified.', { id });
+            } else toast('Some balances could not be verified. Review the snapshot.', { id, icon: '⚠️' });
+        } catch (error) {
+            reportDiagnosticFailure(id, error, 'Wallet snapshot unavailable.');
             setError(true);
         } finally {
             setLoading(false);

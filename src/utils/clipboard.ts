@@ -6,12 +6,11 @@ import { toast } from 'react-hot-toast';
  * @param message Success message to display in toast
  */
 export const copyToClipboard = async (text: string, message: string = 'Copied to clipboard!') => {
-    if (!text) return;
+    if (!text) return void toast.error('Nothing available to copy.');
     
     try {
         if (navigator.clipboard && window.isSecureContext) {
             await navigator.clipboard.writeText(text);
-            toast.success(message);
         } else {
             // Fallback for non-secure contexts
             const textArea = document.createElement("textarea");
@@ -24,18 +23,14 @@ export const copyToClipboard = async (text: string, message: string = 'Copied to
             textArea.select();
             
             try {
-                document.execCommand('copy');
-                toast.success(message);
-            } catch (err) {
-                console.error('Fallback copy failed', err);
-                toast.error('Failed to copy. Please copy manually.');
+                if (!document.execCommand('copy')) throw new Error();
+            } finally {
+                textArea.remove();
             }
-            
-            document.body.removeChild(textArea);
         }
-    } catch (err) {
-        console.error('Clipboard copy failed', err);
-        toast.error('Failed to copy. Please copy manually.');
+        toast.success(message, { id: 'clipboard' });
+    } catch {
+        toast.error('Failed to copy. Please copy manually.', { id: 'clipboard' });
     }
 };
 
@@ -48,7 +43,7 @@ export const shareContent = async (shareData: ShareData) => {
             await navigator.share(shareData);
         } catch (err) {
             if ((err as Error).name !== 'AbortError') {
-                console.error('Share failed', err);
+                toast.error('Unable to share. Please try again.');
             }
         }
     } else {

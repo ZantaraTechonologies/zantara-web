@@ -15,6 +15,7 @@ import * as walletService from '../../services/wallet/walletService';
 
 import { useFinancialRestriction } from '../../store/financialPolicy';
 import { isFinancialRestriction } from '../../utils/requestErrors';
+import { toast } from 'react-hot-toast';
 
 const UserWithdrawPage: React.FC = () => {
     const restricted = useFinancialRestriction();
@@ -59,10 +60,11 @@ const UserWithdrawPage: React.FC = () => {
             const data = await walletService.requestWithdrawal(payload);
             if (data?.request?.status !== 'pending') throw new Error('Request not confirmed. Check withdrawal history before retrying.');
             setWithdrawalRes(data.request);
+            toast.success('Withdrawal request submitted for review.');
             setStep(3); // Success state
         } catch (error: any) {
             if (isFinancialRestriction(error)) { setStep(1); setPin(['', '', '', '']); return; }
-            alert(error.response?.data?.message || error.message || 'Withdrawal failed');
+            toast.error(error.response?.data?.message || error.message || 'Withdrawal not confirmed. Check your records.');
         } finally {
             setPin(['', '', '', '']);
             setSubmitting(false);

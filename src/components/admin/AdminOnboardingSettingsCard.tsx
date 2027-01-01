@@ -87,9 +87,11 @@ export default function AdminOnboardingSettingsCard() {
                 setSelectedMode(refreshed.data.data.databaseMode);
             }
             setConfirmationOpen(false);
-            toast.success('Onboarding enforcement mode updated');
+            toast.success('Onboarding enforcement mode updated', { id: 'onboarding-settings' });
         } catch (error: any) {
-            setUpdateError(error.response?.data?.message || error.message || 'Failed to update onboarding settings');
+            const message = error.response?.data?.message || error.message || 'Failed to update onboarding settings';
+            setUpdateError(message);
+            toast.error(message, { id: 'onboarding-settings' });
         } finally {
             setSaving(false);
         }

@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import './styles/index.css';
 
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Toaster } from 'react-hot-toast';
+import { AppToaster } from './components/feedback/AppToaster';
 
 import AppRoutes from './routes/AppRoutes';
 
@@ -24,11 +24,8 @@ createRoot(container).render(
       <ThemeProvider>
         <SiteSettingsProvider>
           <AppRoutes />
-          <Toaster position="top-right" toastOptions={{ style: {
-            background: 'rgb(var(--surface))', color: 'rgb(var(--text-slate-900))',
-            border: '1px solid rgb(var(--control))',
-          } }} />
         </SiteSettingsProvider>
+        <AppToaster />
       </ThemeProvider>
     </QueryClientProvider>
   </StrictMode>

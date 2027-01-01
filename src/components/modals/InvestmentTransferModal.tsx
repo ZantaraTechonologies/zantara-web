@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Building2, Copy, CheckCircle2, Info, AlertCircle } from 'lucide-react';
-import { toast } from 'react-hot-toast';
+import { copyToClipboard } from '../../utils/clipboard';
 
 interface InvestmentTransferModalProps {
     isOpen: boolean;
@@ -22,19 +22,6 @@ const InvestmentTransferModal: React.FC<InvestmentTransferModalProps> = ({
     const [submitted, setSubmitted] = useState(false);
 
     if (!isOpen || !details) return null;
-
-    const copyToClipboard = (text: string, label: string) => {
-        navigator.clipboard.writeText(text);
-        toast.success(`${label} copied!`, {
-            style: {
-                borderRadius: '10px',
-                background: '#333',
-                color: '#fff',
-                fontSize: '12px',
-                fontWeight: 'bold'
-            }
-        });
-    };
 
     if (submitted) {
         return (
@@ -96,7 +83,7 @@ const InvestmentTransferModal: React.FC<InvestmentTransferModalProps> = ({
 
                     {/* Account Details */}
                     <div className="bg-slate-50 border border-slate-100 rounded-[2rem] p-6 space-y-5">
-                        <div className="flex items-center justify-between group cursor-pointer" onClick={() => copyToClipboard(details.account_number, 'Account Number')}>
+                        <div className="flex items-center justify-between group cursor-pointer" onClick={() => copyToClipboard(details.account_number, 'Account number copied.')}>
                             <div className="space-y-1">
                                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none">Account Number</p>
                                 <p className="text-2xl font-black text-slate-900 tracking-tight">{details.account_number}</p>

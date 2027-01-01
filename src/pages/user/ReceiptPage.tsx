@@ -1,4 +1,5 @@
 import React from 'react';
+import { copyToClipboard } from '../../utils/clipboard';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
     ArrowLeft,
@@ -96,15 +97,11 @@ const ReceiptPage: React.FC = () => {
             try {
                 await navigator.share({ title: 'Transaction Receipt', text: shareText });
                 return;
-            } catch {
-                // user cancelled or unsupported — fall through to clipboard
+            } catch (error) {
+                if ((error as Error).name === 'AbortError') return;
             }
         }
-        try {
-            await navigator.clipboard.writeText(shareText);
-        } catch {
-            // clipboard unavailable — no-op
-        }
+        await copyToClipboard(shareText, 'Receipt copied to clipboard.');
     };
 
     const printReceipt = () => {

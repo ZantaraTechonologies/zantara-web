@@ -38,12 +38,14 @@ function installDom() {
         Event: dom.window.Event,
         MouseEvent: dom.window.MouseEvent,
         MutationObserver: dom.window.MutationObserver,
+        matchMedia: () => ({ matches: false }),
         MessageChannel: TestMessageChannel,
         getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
         requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window),
         cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
         IS_REACT_ACT_ENVIRONMENT: true,
     };
+    dom.window.matchMedia = globals.matchMedia;
     const previous = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
     for (const [key, value] of Object.entries(globals)) {
         Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
@@ -97,6 +99,7 @@ async function loadHarness() {
                 import React, { act } from 'react';
                 import { createRoot } from 'react-dom/client';
                 import UserWithdrawPage from './src/pages/user/UserWithdrawPage.tsx';
+                import { AppToaster } from './src/components/feedback/AppToaster.tsx';
 
                 let root;
                 const container = () => document.getElementById('root');
@@ -104,7 +107,7 @@ async function loadHarness() {
 
                 export async function mount() {
                     root = createRoot(container());
-                    await act(async () => { root.render(<UserWithdrawPage />); });
+                    await act(async () => { root.render(<><UserWithdrawPage /><AppToaster /></>); });
                 }
                 export async function input(selector, value, index = 0) {
                     const element = [...container().querySelectorAll(selector)][index];
@@ -189,7 +192,8 @@ test('failed wallet withdrawal preserves safe UI error without logging request s
         await harness.clickText('Authorize & Send');
 
         assert.deepEqual(requests, [{ amount: 750, accountId: 'bank-1', pin: secretPin }]);
-        assert.deepEqual(alerts, ['Invalid transaction PIN']);
+        assert.deepEqual(alerts, []);
+        assert.deepEqual([...document.querySelectorAll('[data-rht-toaster] [role=alert]')].map(el => el.textContent), ['Invalid transaction PIN']);
         assert.deepEqual(consoleErrors, []);
         assert.deepEqual(harness.pinValues(), ['', '', '', '']);
 

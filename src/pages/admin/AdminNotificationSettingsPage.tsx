@@ -125,11 +125,10 @@ const AdminNotificationSettingsPage: React.FC = () => {
         setSaving(true);
         try {
             const res = await apiClient.post('/admin/settings/notifications', settings);
-            if (res.data.success) {
-                toast.success('Notification settings saved!');
-            }
+            if (res.data?.success !== true) throw new Error();
+            toast.success('Notification settings saved!', { id: 'notification-settings' });
         } catch (err: any) {
-            toast.error(err.response?.data?.message || 'Failed to save settings');
+            toast.error(err.response?.data?.message || 'Notification settings update not confirmed.', { id: 'notification-settings' });
         } finally {
             setSaving(false);
         }

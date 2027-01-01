@@ -58,7 +58,8 @@ const AdminNotificationsControlPage: React.FC = () => {
         }
         setSending(true);
         try {
-            await adminNotificationService.sendBroadcast({ title, message, target, type });
+            const result = await adminNotificationService.sendBroadcast({ title, message, target, type });
+            if (result?.success !== true) throw new Error();
             toast.success("Global dispatch initiated successfully");
             setTitle('');
             setMessage('');
@@ -74,7 +75,8 @@ const AdminNotificationsControlPage: React.FC = () => {
     const handleDelete = async (id: string) => {
         if (!window.confirm("Are you sure you want to delete this broadcast?")) return;
         try {
-            await adminNotificationService.deleteBroadcast(id);
+            const result = await adminNotificationService.deleteBroadcast(id);
+            if (result?.success !== true) throw new Error();
             toast.success("Broadcast deleted");
             loadNotifications();
         } catch (err) {
@@ -84,7 +86,9 @@ const AdminNotificationsControlPage: React.FC = () => {
 
     const handleToggleStatus = async (id: string) => {
         try {
-            await adminNotificationService.toggleBroadcastStatus(id);
+            const result = await adminNotificationService.toggleBroadcastStatus(id);
+            if (result?.success !== true) throw new Error();
+            toast.success('Broadcast status updated.', { id: `broadcast-${id}` });
             loadNotifications();
         } catch (err: any) {
             toast.error("Failed to toggle broadcast status");

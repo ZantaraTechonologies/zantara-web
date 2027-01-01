@@ -62,6 +62,9 @@ API.interceptors.response.use(
         if (authenticatedRequest && (error.response?.status === 401 || (error.response?.status === 403 &&
             ['Invalid or expired token', 'Account is disabled'].includes(message)))) {
             useAuthStore.getState().clearAuth();
+            try {
+                sessionStorage.setItem('zantara:session-expired', '1');
+            } catch { /* Continue to sign-in if storage is unavailable. */ }
             window.location.href = window.location.pathname?.startsWith('/admin') ? '/admin/login' : '/login';
         }
 
@@ -111,7 +114,9 @@ API.interceptors.response.use(
             setNoInternet(true);
         }
 
-        const safe = requestMessage(error);
+        const safe = error.config?.url === '/auth/login' && error.code === 'ERR_NETWORK'
+            ? 'Connection unavailable. Check your network and sign in again.'
+            : requestMessage(error);
         error.message = safe;
         if (error.response) {
             const body = error.response.data;

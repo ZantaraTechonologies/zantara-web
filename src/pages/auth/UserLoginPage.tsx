@@ -34,12 +34,12 @@ const UserLoginPage: React.FC = () => {
         setErrorMsg('');
         try {
             const response = await login({ identifier: email, password }, rememberMe);
-            toast.success(`Welcome back to ${settings.SITE_NAME}!`);
+            toast.success(`Welcome back to ${settings.SITE_NAME}!`, { id: 'customer-login' });
             navigate(resolvePostAuthPath(response.onboarding, from), { replace: true });
         } catch (err: any) {
             const msg = err?.response?.data?.message || err?.message || 'Invalid email or password';
             setErrorMsg(msg);
-            toast.error(msg);
+            toast.error(msg, { id: 'customer-login' });
         } finally {
             setIsLoading(false);
         }

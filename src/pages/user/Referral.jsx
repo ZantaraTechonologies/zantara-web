@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useWalletStore } from '../../store/wallet/walletStore';
 import api from "../../services/api/apiClient";
 import { Users } from 'lucide-react';
+import { copyToClipboard } from '../../utils/clipboard';
 
 export default function Referral() {
     const { currency } = useWalletStore();
@@ -36,8 +37,7 @@ export default function Referral() {
     };
 
     const copyLink = () => {
-        navigator.clipboard.writeText(stats.code);
-        alert('Referral code copied!');
+        void copyToClipboard(stats.code, 'Referral code copied!');
     };
 
     if (loading) return <div className="p-8 text-center">Loading...</div>;

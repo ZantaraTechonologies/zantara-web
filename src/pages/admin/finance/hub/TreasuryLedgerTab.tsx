@@ -30,6 +30,7 @@ interface Props {
 }
 
 import { useFinancialRestriction } from '../../../../store/financialPolicy';
+import { isFinancialRestriction } from '../../../../utils/requestErrors';
 
 const TreasuryLedgerTab: React.FC<Props> = ({ period, customDates }) => {
     const restricted = useFinancialRestriction();
@@ -135,14 +136,14 @@ const TreasuryLedgerTab: React.FC<Props> = ({ period, customDates }) => {
                 ...formData,
                 amount: Number(formData.amount)
             });
-            if (res.success) {
+            if (res?.success === true) {
                 toast.success("Operational expense logged successfully");
                 setShowModal(false);
                 setFormData({ category: 'Salary', title: '', amount: '', notes: '', vendor: '' });
                 fetchData();
-            }
+            } else toast.error('Expense not confirmed. Check the ledger before retrying.');
         } catch (err: any) {
-            if (useFinancialRestriction.getState()) setShowModal(false);
+            if (isFinancialRestriction(err)) setShowModal(false);
             else toast.error(err.message || 'Expense not confirmed. Check the ledger before retrying.');
         } finally {
             setIsSubmitting(false);

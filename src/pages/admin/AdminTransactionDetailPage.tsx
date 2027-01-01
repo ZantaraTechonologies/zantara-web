@@ -29,14 +29,15 @@ export default function AdminTransactionDetailPage() {
     const [loading, setLoading] = useState(true);
     const [txn, setTxn] = useState<any>(null);
 
-    const fetchData = async () => {
+    const fetchData = async (manual = false) => {
         setLoading(true);
         try {
             const { data: record } = await API.get(`/admin/transactions/${id}`);
             if (!record || record._id !== id) throw new Error("Transaction not found");
             setTxn(record);
+            if (manual) toast.success('Stored transaction refreshed.', { id: 'transaction-detail' });
         } catch (err: any) {
-            toast.error(err.message || "Failed to load audit entry");
+            toast.error(err.message || 'Failed to load audit entry', { id: 'transaction-detail' });
             navigate('/admin/transactions');
         } finally {
             setLoading(false);
@@ -111,7 +112,7 @@ export default function AdminTransactionDetailPage() {
 
                     <div className="flex items-center gap-4">
                         <button 
-                            onClick={fetchData}
+                            onClick={() => fetchData(true)}
                             title="Refresh stored transaction"
                             className="bg-white/10 hover:bg-white/20 text-white p-6 rounded-3xl transition-all active:scale-95 group disabled:opacity-30"
                         >

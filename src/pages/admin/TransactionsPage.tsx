@@ -117,7 +117,7 @@ export default function TransactionsPage() {
     };
 
     const debouncedQ = useDebounce(q, 400);
-    async function fetchData() {
+    async function fetchData(manual = false) {
         setLoading(true);
         try {
             const params: Record<string, any> = { page, limit };
@@ -132,11 +132,13 @@ export default function TransactionsPage() {
 
             const response = await API.get("/transaction-logs/admin/transactions/all", { params });
             const result = response.data.data;
-            setRows(result.transactions || []);
+            if (!Array.isArray(result?.transactions)) throw new Error();
+            setRows(result.transactions);
             setTotal(result.pagination?.total || 0);
+            if (manual) toast.success('Transaction list refreshed.', { id: 'admin-transactions' });
         } catch {
             console.error('Failed to fetch admin transactions');
-            toast.error("Failed to fetch transactions");
+            toast.error('Failed to fetch transactions', { id: 'admin-transactions' });
         } finally {
             setLoading(false);
         }
@@ -351,7 +353,7 @@ export default function TransactionsPage() {
                                         <td className="px-4 py-3 text-right">
                                             <div className="flex items-center gap-1.5 justify-end">
                                                 <button 
-                                                    onClick={() => fetchData()}
+                                                    onClick={() => fetchData(true)}
                                                     disabled={loading}
                                                     className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-emerald-500 transition-all disabled:opacity-30"
                                                     title="Refresh transaction list"

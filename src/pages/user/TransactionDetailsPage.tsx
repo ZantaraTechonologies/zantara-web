@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useTransactionDetails } from '../../hooks/useWallet';
 import { useWalletStore } from '../../store/wallet/walletStore';
-import { toast } from 'react-hot-toast';
+import { copyToClipboard } from '../../utils/clipboard';
 import { getPaymentMethod, getServiceDisplayName } from '../../utils/receiptUtils';
 
 const TransactionDetailsPage: React.FC = () => {
@@ -29,8 +29,7 @@ const TransactionDetailsPage: React.FC = () => {
     const { currency } = useWalletStore();
 
     const handleCopy = (text: string, label: string) => {
-        navigator.clipboard.writeText(text);
-        toast.success(`${label} copied to clipboard`);
+        void copyToClipboard(text, `${label} copied to clipboard`);
     };
 
     if (isLoading) {

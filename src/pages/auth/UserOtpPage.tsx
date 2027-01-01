@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { toast } from 'react-hot-toast';
 import { 
     ShieldCheck, 
     Lock,
@@ -64,7 +64,7 @@ const UserOtpPage: React.FC = () => {
     const handleResend = () => {
         if (timer > 0) return;
         setTimer(59);
-        toast.info('New OTP sent to your email');
+        toast('Check your email for your verification code.');
     };
 
     return (
