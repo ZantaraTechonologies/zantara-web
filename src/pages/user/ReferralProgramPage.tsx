@@ -3,7 +3,7 @@ import { useEarningsSummary } from '../../hooks/useReferral';
 import { Users, Copy, Gift, ArrowRight, Wallet, Info, Zap, ShieldCheck } from 'lucide-react';
 import { useWalletStore } from '../../store/wallet/walletStore';
 import { useAuthStore } from '../../store/auth/authStore';
-import { toast } from 'react-toastify';
+import { toast } from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { useSiteSettings } from '../../app/SiteSettingsContext';
 
@@ -16,7 +16,6 @@ const ReferralProgramPage: React.FC = () => {
     const referralCode = stats?.myReferralCode || user?.myReferralCode;
 
     const copyToClipboard = async (text: string, successMsg: string) => {
-        console.log('Attempting to copy:', text);
         try {
             if (navigator.clipboard && window.isSecureContext) {
                 await navigator.clipboard.writeText(text);
@@ -51,7 +50,6 @@ const ReferralProgramPage: React.FC = () => {
     };
 
     const copyCode = () => {
-        console.log('Copy Code clicked, code:', referralCode);
         if (!referralCode) {
             toast.error('Referral code not available yet. Please wait a moment.');
             return;
@@ -60,7 +58,6 @@ const ReferralProgramPage: React.FC = () => {
     };
 
     const copyLink = async () => {
-        console.log('Copy Link clicked, code:', referralCode);
         if (!referralCode) {
             toast.error('Referral link not available yet.');
             return;

@@ -28,6 +28,7 @@ export interface MonnifyCheckoutValidation {
 
 export interface MonnifyCustomerFundingEligibility {
     status: 'eligible';
+    expiresAt?: string;
     reference?: string;
     gatewayId?: string;
     environment?: MonnifyEnvironment;
@@ -53,12 +54,16 @@ export interface PaymentGatewayItem {
     isDefault: boolean;
     priority: number;
     publicKey?: string;
+    publicKeyConfigured?: boolean;
+    secretKeyValid?: boolean;
+    webhookSecretValid?: boolean;
     baseUrl?: string;
     supportedChannels: ('card' | 'bank_transfer' | 'ussd' | 'virtual_account')[];
     metadata?: PaymentGatewayMetadata;
     lastHealthCheck?: {
         status: 'online' | 'offline' | 'unknown';
-        checkedAt?: string;
+        checkedAt?: string | null;
+        freshness?: 'stale' | 'unverified';
         message?: string;
     };
     secretKeyConfigured: boolean;

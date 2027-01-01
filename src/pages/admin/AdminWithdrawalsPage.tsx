@@ -45,7 +45,7 @@ const AdminWithdrawalsPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Withdrawal Ledger</h1>
-                    <p className="text-slate-500 text-xs font-bold tracking-widest mt-1 uppercase">Approve or reject fund settlements</p>
+                    <p className="text-muted text-xs font-bold tracking-widest mt-1 uppercase">Review withdrawal requests and decisions</p>
                 </div>
 
                 <div className="flex bg-slate-100 p-1 rounded-2xl border border-slate-100">
@@ -107,7 +107,7 @@ const AdminWithdrawalsPage: React.FC = () => {
                                     </td>
                                     <td className="py-4 px-6">
                                         <p className="font-bold text-slate-900 text-sm">{currency}{item.amount.toLocaleString()}</p>
-                                        <p className="text-[10px] text-emerald-500/80 font-bold tracking-widest uppercase">Fee: {currency}{item.fee || 0}</p>
+                                        <p className="text-xs text-success font-bold tracking-widest uppercase">Fee: {currency}{item.fee || 0}</p>
                                     </td>
                                     <td className="py-4 px-6">
                                         <div className="flex items-center gap-2 text-slate-500">

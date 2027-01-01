@@ -49,10 +49,10 @@ export default function OnboardingShell({ currentStep, children }: Props) {
                             const active = currentIndex === index;
                             return (
                                 <li key={item.step} aria-current={active ? 'step' : undefined} className={`flex flex-col items-center gap-2 rounded-xl px-2 py-3 text-center lg:flex-row lg:text-left ${active ? 'bg-white/10' : ''}`}>
-                                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${complete ? 'bg-brand-emerald text-white' : active ? 'bg-white text-brand-navy' : 'bg-white/10 text-white/50'}`}>
+                                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${complete ? 'bg-brand-emerald text-white' : active ? 'bg-surface text-slate-900' : 'bg-white/10 text-white/80'}`}>
                                         {complete ? <Check size={14} /> : index + 1}
                                     </span>
-                                    <span className={`text-[10px] font-bold uppercase tracking-wide lg:text-xs ${active || complete ? 'text-white' : 'text-white/45'}`}>{item.label}</span>
+                                    <span className={`text-[10px] font-bold uppercase tracking-wide lg:text-xs ${active || complete ? 'text-white' : 'text-white/80'}`}>{item.label}</span>
                                 </li>
                             );
                         })}

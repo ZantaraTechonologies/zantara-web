@@ -111,6 +111,7 @@ const bundled = await build({
             import { useWalletStore } from './src/store/wallet/walletStore.js';
             import { useAdminStore } from './src/store/admin/adminStore.ts';
             import API from './src/services/api/apiClient.js';
+            export { useFinancialRestriction } from './src/store/financialPolicy.ts';
             import { synchronizeExternalSession } from './src/app/sessionLifecycle.ts';
             import { queryClient, privateQueryKey } from './src/app/queryClient.ts';
             export { useAuthStore, useWalletStore, useAdminStore, API, synchronizeExternalSession, queryClient, privateQueryKey };
@@ -136,6 +137,7 @@ async function loadAdminLogoutHarness() {
     const uiMocks = {
         name: 'batch-2d-admin-ui-mocks',
         setup(builder) {
+            builder.onResolve({ filter: /useSystemStatus$/ }, () => ({ path: 'status', namespace: 'admin-ui' }));
             builder.onResolve({ filter: /components[\\/]navigation[\\/]Navbar(?:\.jsx)?$/ }, () => ({ path: 'navbar', namespace: 'admin-ui' }));
             builder.onResolve({ filter: /hooks[\\/]useAdminAuth(?:\.[jt]s)?$/ }, () => ({ path: 'admin-auth', namespace: 'admin-ui' }));
             builder.onResolve({ filter: /app[\\/]SiteSettingsContext(?:\.tsx)?$/ }, () => ({ path: 'settings', namespace: 'admin-ui' }));
@@ -143,6 +145,7 @@ async function loadAdminLogoutHarness() {
             builder.onResolve({ filter: /services[\\/]wallet[\\/]walletService(?:\.[jt]s)?$/ }, () => ({ path: 'wallet', namespace: 'admin-ui' }));
             builder.onResolve({ filter: /services[\\/]admin[\\/]adminService(?:\.[jt]s)?$/ }, () => ({ path: 'admin', namespace: 'admin-ui' }));
             builder.onLoad({ filter: /.*/, namespace: 'admin-ui' }, ({ path }) => {
+                if (path === 'status') return { loader: 'js', contents: 'export const useSystemStatus = () => ({});' };
                 if (path === 'navbar') return { loader: 'jsx', contents: 'export default function Navbar() { return null; }' };
                 if (path === 'admin-auth') return { loader: 'js', contents: "export const useAdminAuth = () => ({ admin: { id: 'admin-a', roles: ['superAdmin'] } });" };
                 if (path === 'settings') return { loader: 'js', contents: "export const useSiteSettings = () => ({ settings: { SITE_NAME: 'Zantara' } });" };
@@ -163,7 +166,11 @@ async function loadAdminLogoutHarness() {
                     export const getMyWithdrawals = async () => [];
                     export const requestVirtualAccounts = async () => ({ accounts: [], providers: {}, status: 'action_required' });
                 ` };
-                return { loader: 'js', contents: 'export const fetchDashboardStats = async () => ({ data: {} });' };
+                return { loader: 'js', contents: `
+                    export const fetchDashboardStats = async () => ({ data: {} });
+                    export const fetchWithdrawalDetails = async id => ({ success: true, data: { _id: id, status: 'pending' } });
+                    export const processWithdrawal = () => { throw new Error('Unexpected withdrawal decision'); };
+                ` };
             });
         }
     };
@@ -174,12 +181,24 @@ async function loadAdminLogoutHarness() {
                 import { createRoot } from 'react-dom/client';
                 import { MemoryRouter, Routes, Route } from 'react-router-dom';
                 import AdminLayout from './src/layouts/admin/AdminLayout.tsx';
+                import AdminWithdrawalDetailPage from './src/pages/admin/AdminWithdrawalDetailPage.tsx';
+                import { useFinancialRestriction } from './src/store/financialPolicy.ts';
                 import { useAuthStore } from './src/store/auth/authStore.js';
                 import { useWalletStore } from './src/store/wallet/walletStore.js';
                 import { useAdminStore } from './src/store/admin/adminStore.ts';
                 import { queryClient, privateQueryKey } from './src/app/queryClient.ts';
 
                 let root;
+                export async function reviewWithdrawal(container,role,restricted) {
+                    root ||= createRoot(container);
+                    await act(async () => {
+                        useAuthStore.setState({user:{id:'staff',role}});
+                        useFinancialRestriction.setState(restricted);
+                        root.render(<MemoryRouter key="review" initialEntries={['/admin/withdrawals/id']}>
+                            <Routes><Route path="/admin/withdrawals/:id" element={<AdminWithdrawalDetailPage />} /></Routes>
+                        </MemoryRouter>);
+                    });
+                }
                 export function seed() {
                     useAuthStore.getState().setAuth({ id: 'admin-a', roles: ['superAdmin'] }, 'token-admin-a', true);
                     useWalletStore.setState({ balance: 4200, virtualAccounts: [{ accountNumber: 'private' }], linkedAccounts: [{ id: 'bank-a' }] });
@@ -416,6 +435,28 @@ test('C6 teardown preserves safe global preferences', () => {
     assert.equal(localStorage.getItem('site-settings'), '{"SITE_NAME":"Zantara"}');
 });
 
+test('the real interceptor learns deployment policy from passive status and staging 403 only', async () => {
+    seedSession('admin-a');
+    const policy = runtime.useFinancialRestriction;
+    const adapter = API.defaults.adapter;
+    try {
+        API.defaults.adapter = async config => ({config,status:200,data:{success:true,status:{financialOperations:'restricted_in_staging'}}});
+        await API.get('/admin/system/status');
+        assert.equal(policy.getState(),true);
+        policy.setState(false);
+        for (const code of ['FORBIDDEN','STAGING_FINANCIAL_OPERATIONS_DISABLED']) {
+            API.defaults.adapter = async config => Promise.reject({config,response:{status:403,data:{code}}});
+            await assert.rejects(API.get('/private'), error => error.response.data.code === code &&
+                !error.config.headers && !error.config.__sessionContext);
+            assert.equal(policy.getState(),code === 'STAGING_FINANCIAL_OPERATIONS_DISABLED');
+            assert.equal(useAuthStore.getState().isAuthenticated,true);
+        }
+    } finally {
+        policy.setState(false);
+        API.defaults.adapter = adapter;
+    }
+});
+
 test('C7 a current-session 401 uses the same complete teardown contract', async () => {
     seedSession('admin-a');
     seedPrivateState();
@@ -508,6 +549,12 @@ test('C9 behavioral admin Terminate Session clears common private state and navi
         assert.equal(harness.queryClient.getQueryCache().getAll().length, 0);
         assert.equal(localStorage.getItem('token'), null);
         assert.ok(container.querySelector('[data-route="admin-login"]'));
+        for (const [role,restricted,canProcess] of [['admin',false,false],['superAdmin',false,true],['superAdmin',true,false]]) {
+            await harness.reviewWithdrawal(container,role,restricted);
+            assert.match(container.textContent,/Withdrawal Review/);
+            assert.equal(container.textContent.includes('Approve Payout'),canProcess);
+            assert.equal(container.textContent.includes('Reject Request'),canProcess);
+        }
     } finally {
         try {
             if (harness) await harness.unmount();

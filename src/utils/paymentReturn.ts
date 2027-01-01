@@ -125,7 +125,12 @@ export async function runPaymentReturn(
                 deps.navigate('/app?funded=0');
                 return;
             }
-            // Other network / transport errors are never terminal; keep polling.
+            if ((httpStatus >= 400 && httpStatus < 500) || httpStatus === 503) {
+                // A blocked check says nothing about the transaction. Keep the reference.
+                deps.onPending?.(reference);
+                deps.navigate('/app/wallet');
+                return;
+            }
         }
         if (attempt < attempts - 1) {
             await new Promise((resolve) => setTimeout(resolve, delayMs));

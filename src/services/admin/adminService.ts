@@ -32,13 +32,26 @@ export const fetchKycDetail = async (id: string) => {
     return response.data;
 };
 
+export const fetchKycDocument = async (id: string) => {
+    const { data } = await apiClient.get(`${BASE_URL}/kyc/${id}/document`);
+    const access = data?.data;
+    if (data?.success !== true || !Number.isSafeInteger(access?.expiresAt) || access.expiresAt * 1000 <= Date.now()) {
+        throw new Error('Document access unavailable');
+    }
+    const url = new URL(access.url);
+    if (url.origin !== 'https://api.cloudinary.com' || url.username || url.password || !url.pathname.endsWith('/download')) {
+        throw new Error('Document access unavailable');
+    }
+    return url.href;
+};
+
 export const approveKyc = async (id: string, notes: string) => {
     const response = await apiClient.post(`${BASE_URL}/kyc/approve/${id}`, { notes });
     return response.data;
 };
 
 export const rejectKyc = async (id: string, reason: string) => {
-    const response = await apiClient.post(`${BASE_URL}/kyc/reject/${id}`, { reason });
+    const response = await apiClient.post(`${BASE_URL}/kyc/reject/${id}`, { rejectionReason: reason });
     return response.data;
 };
 
@@ -72,8 +85,8 @@ export const updateUserRole = async (id: string, role: string) => {
     return response.data;
 };
 
-export const blockUser = async (id: string, isBlocked: boolean) => {
-    const response = await apiClient.put(`${BASE_URL}/users/${id}`, { status: isBlocked });
+export const blockUser = async (id: string, enabled: boolean) => {
+    const response = await apiClient.put(`${BASE_URL}/users/${id}`, { status: enabled });
     return response.data;
 };
 

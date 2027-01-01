@@ -214,7 +214,7 @@ test('eligibility action and card routing controls honor administrative isolatio
     const page = read('src/pages/admin/finance/AdminPaymentGatewaysPage.tsx');
 
     assert.match(page, /Admin Isolated/);
-    assert.match(page, /Customer Funding: \{isCustomerEligible \? 'Eligible' : 'Ineligible'\}/);
+    assert.match(page, /fundingEligibility\(gw, methods\)/);
     assert.match(page, /checkoutEvidenceExpired/);
     assert.match(page, /checkoutEvidenceMatchesGateway/);
     assert.match(page, /checkoutRetryBlocked/);
@@ -223,8 +223,9 @@ test('eligibility action and card routing controls honor administrative isolatio
     assert.match(page, /checkoutEvidence\?\.environment === gw\.environment/);
     assert.match(page, /\['initialized', 'ambiguous'\]\.includes\(checkoutEvidence\.status\)/);
     assert.match(page, /canReviewEligibility &&/);
-    assert.match(page, /disabled=\{isActionBusy \|\| \(gw\.status !== 'active' && monnifyActivationBlocked\)\}/);
-    assert.match(page, /disabled=\{isActionBusy \|\| gw\.status !== 'active' \|\| monnifyActivationBlocked\}/);
+    assert.match(page, /activationBlocked = monnifyActivationBlocked \|\| !gw.secretKeyValid/);
+    assert.match(page, /gw\.status !== 'active' && activationBlocked/);
+    assert.match(page, /gw\.status !== 'active' \|\| activationBlocked \|\| isCustomerEligible !== true/);
     assert.match(page, /\? 'enable-monnify-live-customer-funding'\s*: 'enable-monnify-test-customer-funding'/);
     assert.match(page, /result\.httpStatus === 202/);
     assert.match(page, /result\.success !== true/);

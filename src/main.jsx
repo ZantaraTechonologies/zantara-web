@@ -24,7 +24,10 @@ createRoot(container).render(
       <ThemeProvider>
         <SiteSettingsProvider>
           <AppRoutes />
-          <Toaster position="top-right" />
+          <Toaster position="top-right" toastOptions={{ style: {
+            background: 'rgb(var(--surface))', color: 'rgb(var(--text-slate-900))',
+            border: '1px solid rgb(var(--control))',
+          } }} />
         </SiteSettingsProvider>
       </ThemeProvider>
     </QueryClientProvider>

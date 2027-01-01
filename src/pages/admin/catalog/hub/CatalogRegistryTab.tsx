@@ -1009,7 +1009,7 @@ const CatalogRegistryTab: React.FC = () => {
                                                         { key: 'Fulfillment', val: identity.readiness.hasFulfillment, tip: "Map variants to vendor SKU codes" },
                                                         { key: 'Pricing', val: identity.readiness.hasPricing, tip: "Configure a pricing rule for this service" }
                                                     ].map(step => (
-                                                        <div key={step.key} title={!step.val ? step.tip : ""} className={`flex items-center gap-1 text-[8px] font-black uppercase tracking-tighter ${step.val ? 'text-emerald-500' : 'text-rose-500/50'}`}>
+                                                        <div key={step.key} title={!step.val ? step.tip : ""} className={`flex items-center gap-1 text-[10px] font-black uppercase tracking-tighter ${step.val ? 'text-success' : 'text-danger'}`}>
                                                             {step.val ? <CheckCircle2 size={10} /> : <Activity size={10} />}
                                                             {step.key}
                                                         </div>

@@ -9,7 +9,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import * as adminService from '../../../../services/admin/adminService';
 import { ListSkeleton } from '../../../../components/feedback/Skeletons';
-import { toast } from 'react-toastify';
+import { toast } from 'react-hot-toast';
 
 const VerificationQueueTab: React.FC = () => {
     const navigate = useNavigate();

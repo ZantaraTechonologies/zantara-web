@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { isFinancialRestriction, requestMessage } from '../../utils/requestErrors';
+import { useFinancialRestriction } from '../../store/financialPolicy';
 import { useAuthStore } from '../../store/auth/authStore.js';
 import {
     captureSessionRequest,
@@ -41,18 +43,29 @@ API.interceptors.request.use((config) => {
 });
 
 API.interceptors.response.use(
-    (response) => response,
+    (response) => {
+        if (response.config?.url === '/admin/system/status' && response.data?.success === true &&
+            response.data?.status?.financialOperations === 'restricted_in_staging' &&
+            isSessionRequestCurrent(response.config.__sessionContext)) {
+            useFinancialRestriction.setState(true);
+        }
+        return response;
+    },
     (error) => {
         const { setMaintenanceMode, setNoInternet } = useAuthStore.getState();
         const requestIsCurrent = isSessionRequestCurrent(error.config?.__sessionContext);
 
-        if (error.response?.status === 401 && requestIsCurrent) {
+        if (axios.isCancel(error)) return Promise.reject(error);
+        if (requestIsCurrent && isFinancialRestriction(error)) useFinancialRestriction.setState(true);
+        const authenticatedRequest = requestIsCurrent && !!error.config?.__sessionContext;
+        const message = error.response?.data?.message;
+        if (authenticatedRequest && (error.response?.status === 401 || (error.response?.status === 403 &&
+            ['Invalid or expired token', 'Account is disabled'].includes(message)))) {
             useAuthStore.getState().clearAuth();
-            window.location.href = '/login';
+            window.location.href = window.location.pathname?.startsWith('/admin') ? '/admin/login' : '/login';
         }
 
         if (error.response?.status === 403 && requestIsCurrent) {
-            const message = error.response.data?.message;
             const authoritativeOnboarding = error.response.data?.data?.onboarding;
             if (authoritativeOnboarding) {
                 useAuthStore.getState().setOnboarding(authoritativeOnboarding);
@@ -63,15 +76,10 @@ API.interceptors.response.use(
                     message || 'Complete onboarding before accessing this resource.'
                 );
             }
-            // If the token is invalid/expired, we should treat it like a 401
-            if (message === 'Invalid or expired token') {
-                useAuthStore.getState().clearAuth();
-                window.location.href = '/login';
-            }
         }
 
         if (
-            error.response?.status === 503 &&
+            requestIsCurrent && error.response?.status === 503 &&
             error.response?.data?.code === 'SYSTEM_MAINTENANCE'
         ) {
             setMaintenanceMode(true);
@@ -99,10 +107,26 @@ API.interceptors.response.use(
         const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
 
         // Only trigger global NoInternetPage on genuine network/offline drop, NEVER on request timeout
-        if (!error.response && isOffline && !isTimeout) {
+        if (requestIsCurrent && !error.response && isOffline && !isTimeout) {
             setNoInternet(true);
         }
 
+        const safe = requestMessage(error);
+        error.message = safe;
+        if (error.response) {
+            const body = error.response.data;
+            error.response.data = body && typeof body === 'object' && !Array.isArray(body)
+                ? { ...body, message: safe } : { message: safe };
+        }
+        // Avoid retaining submitted credentials and authorization headers with
+        // rejected Axios objects in React Query or component error state.
+        for (const config of [error.config, error.response?.config]) {
+            if (config) {
+                delete config.data;
+                delete config.headers;
+                delete config.__sessionContext;
+            }
+        }
         return Promise.reject(error);
     }
 );

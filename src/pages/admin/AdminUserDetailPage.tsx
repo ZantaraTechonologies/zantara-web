@@ -30,7 +30,7 @@ import { useWalletStore } from '../../store/wallet/walletStore';
 import * as adminService from '../../services/admin/adminService';
 import { updateUserCommissionRate } from '../../services/admin/adminBusinessService';
 import { CardSkeleton, ListSkeleton } from '../../components/feedback/Skeletons';
-import { toast } from 'react-toastify';
+import { toast } from 'react-hot-toast';
 import { useAdminAuth } from '../../hooks/useAdminAuth';
 import { hasAnyRole } from '../../utils/access';
 import { getServiceDisplayName } from '../../utils/receiptUtils';
@@ -84,7 +84,7 @@ const AdminUserDetailPage: React.FC = () => {
         try {
             const response = await adminService.fetchUserDetails(userId);
             const userData = response.data;
-            setUser(userData);
+            setUser({ ...userData, isBlocked: userData.status === false });
             
             // Set initial overrides from user data
             if (userData.commissionRate !== undefined && userData.commissionRate !== null) {
@@ -104,7 +104,7 @@ const AdminUserDetailPage: React.FC = () => {
         if (!user || processing) return;
         setProcessing(true);
         try {
-            await adminService.blockUser(user._id, !user.isBlocked);
+            await adminService.blockUser(user._id, user.isBlocked);
             toast.success(user.isBlocked ? "User Unblocked Successfully" : "User Blocked Successfully");
             loadUser(user._id);
         } catch (err) {
@@ -231,7 +231,7 @@ const AdminUserDetailPage: React.FC = () => {
                             </div>
                         </div>
 
-                        <div className="mt-8 grid grid-cols-2 gap-3">
+                        {isSuperAdmin && typeof user.status === 'boolean' && <div className="mt-8 grid gap-3">
                             <button
                                 onClick={handleToggleBlock}
                                 disabled={processing}
@@ -243,11 +243,7 @@ const AdminUserDetailPage: React.FC = () => {
                                 {processing ? <Loader2 size={16} className="animate-spin" /> : (user.isBlocked ? <Unlock size={14} /> : <Ban size={14} />)}
                                 {user.isBlocked ? 'Unblock User' : 'Block User'}
                             </button>
-                            <button className="flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-surface text-slate-500 border border-slate-200 hover:bg-slate-50 text-[10px] font-bold uppercase tracking-widest transition-all">
-                                <AlertCircle size={14} />
-                                Reset PIN
-                            </button>
-                        </div>
+                        </div>}
 
                         {/* Pricing & Commissions Section — SuperAdmin Only */}
                         {isSuperAdmin && (

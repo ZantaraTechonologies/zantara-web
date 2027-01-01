@@ -38,8 +38,8 @@ test('Admin gateway editor loads, validates, saves and explicitly clears per-end
     const saves = [];
     const errors = [];
     globalThis.gatewayApi = {
-        get: async () => ({ data: { data: [provider] } }),
-        put: async (url, payload) => saves.push({ url, payload }),
+        get: async () => ({ data: { success: true, data: [provider] } }),
+        put: async (url, payload) => { saves.push({ url, payload }); return {data: {success: true}}; },
         toast: { error: message => errors.push(message), success() {} }
     };
 
@@ -89,7 +89,9 @@ test('Admin gateway editor loads, validates, saves and explicitly clears per-end
     assert.equal(saves[0].url, '/admin/providers/123');
     assert.equal(saves[0].payload.apiKey, undefined);
     assert.deepEqual(saves[0].payload.metadata.balanceBody, { email: 'registered@example.com' });
-    assert.deepEqual(saves[0].payload.metadata.queryBody, metadata.queryBody);
+    // updateProvider merges the patch, so a concurrent queryBody change must survive.
+    assert.deepEqual(Object.keys(saves[0].payload.metadata), ['balanceBody']);
+    assert.deepEqual({ ...metadata, ...saves[0].payload.metadata }.queryBody, metadata.queryBody);
     assert.equal(saves[0].payload.metadata.variationsBody, undefined);
     await edit();
     await change('');

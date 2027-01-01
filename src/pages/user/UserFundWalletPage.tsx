@@ -22,7 +22,11 @@ const validFundingAmount = (value: string) => {
 
 const identityOf = (user: any) => String(user?.id || user?._id || '');
 
+import { useFinancialRestriction } from '../../store/financialPolicy';
+import { isFinancialRestriction } from '../../utils/requestErrors';
+
 const UserFundWalletPage: React.FC = () => {
+    const restricted = useFinancialRestriction();
     const navigate = useNavigate();
     const user = useAuthStore(state => state.user);
     const currency = useWalletStore(state => state.currency);
@@ -34,6 +38,7 @@ const UserFundWalletPage: React.FC = () => {
     const userId = identityOf(user);
 
     const checkPending = async (payment: PendingFunding, showMessage = true) => {
+        if (useFinancialRestriction.getState()) return;
         const epoch = getSessionEpoch();
         try {
             const result = await walletService.verifyFunding(payment.reference);
@@ -54,7 +59,8 @@ const UserFundWalletPage: React.FC = () => {
             } else if (showMessage) {
                 toast('Payment is still being confirmed. Do not start another payment yet.');
             }
-        } catch {
+        } catch (error) {
+            if (isFinancialRestriction(error)) return;
             if (showMessage && isSessionEpochCurrent(epoch)) {
                 toast.error('Unable to check payment status. The reference remains safe for recovery.');
             }
@@ -120,6 +126,7 @@ const UserFundWalletPage: React.FC = () => {
             }
             window.location.assign(result.authorizationUrl);
         } catch (error: any) {
+            if (isFinancialRestriction(error)) return;
             if (isSessionEpochCurrent(epoch)) {
                 const backendMessage = error?.response?.data?.message;
                 toast.error(
@@ -153,7 +160,7 @@ const UserFundWalletPage: React.FC = () => {
                         <p className="font-bold text-amber-900">Payment confirmation pending</p>
                         <p className="text-sm text-amber-800 mt-1">Reference {pending.reference}. Do not start another payment until this attempt is resolved.</p>
                     </div>
-                    <button type="button" onClick={() => void checkPending(pending)} className="rounded-xl bg-amber-900 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white">
+                    <button type="button" disabled={restricted} onClick={() => void checkPending(pending)} className="rounded-xl bg-amber-900 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white">
                         Check Status
                     </button>
                 </div>
@@ -198,7 +205,7 @@ const UserFundWalletPage: React.FC = () => {
 
                 <button
                     type="button"
-                    disabled={!validFundingAmount(amount) || loadingPayment || !!pending}
+                    disabled={restricted || !validFundingAmount(amount) || loadingPayment || !!pending}
                     onClick={handlePayment}
                     className="w-full bg-brand-emerald text-white py-3.5 rounded-xl font-bold uppercase tracking-widest text-[11px] hover:bg-brand-emerald-600 transition-all shadow-btn disabled:opacity-30 disabled:pointer-events-none"
                 >

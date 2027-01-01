@@ -32,7 +32,11 @@ import { toast } from 'react-hot-toast';
 import { CreditCard, Building2 } from 'lucide-react';
 import { getServiceDisplayName } from '../../utils/receiptUtils';
 
+import { useFinancialRestriction } from '../../store/financialPolicy';
+import { isFinancialRestriction } from '../../utils/requestErrors';
+
 const InvestmentPage: React.FC = () => {
+    const restricted = useFinancialRestriction();
     const { data: summary, isLoading: summaryLoading } = useInvestmentSummary();
     const { data: historyRes, isLoading: historyLoading } = useInvestmentHistory(1, 10);
     const { currency } = useWalletStore();
@@ -93,7 +97,7 @@ const InvestmentPage: React.FC = () => {
                     window.location.href = res.authorization_url;
                 }
             } catch (err: any) {
-                toast.error(err.response?.data?.message || 'Failed to initialize payment');
+                if (!isFinancialRestriction(err)) toast.error(err.response?.data?.message || 'Failed to initialize payment');
             } finally {
                 setInitializingPayment(false);
             }
@@ -108,6 +112,7 @@ const InvestmentPage: React.FC = () => {
     const handlePinConfirm = (pin: string) => {
         setPinError(null);
         const handleError = (err: any, fallback: string) => {
+            if (isFinancialRestriction(err)) return;
             const message = err.response?.data?.message || fallback;
             setPinError(message);
             toast.error(message);
@@ -256,7 +261,7 @@ const InvestmentPage: React.FC = () => {
                                     )}
                                 </div>
                                 <button 
-                                    disabled={!redeemAmount || Number(redeemAmount) <= 0 || Number(redeemAmount) > (redeemSource === 'dividend' ? summary.dividendBalance : summary.referralBalance) || redeemPending}
+                                    disabled={restricted || !redeemAmount || Number(redeemAmount) <= 0 || Number(redeemAmount) > (redeemSource === 'dividend' ? summary.dividendBalance : summary.referralBalance) || redeemPending}
                                     onClick={() => handleActionClick('redeem')}
                                     className={`px-6 py-3 rounded-2xl font-black text-sm transition-all disabled:opacity-20 flex items-center justify-center gap-2 whitespace-nowrap ${redeemSource === 'referral' ? 'bg-amber-500 text-white hover:bg-amber-400' : 'bg-brand-emerald text-white hover:bg-brand-emerald-600'}`}
                                 >
@@ -368,7 +373,7 @@ const InvestmentPage: React.FC = () => {
                         </div>
 
                         <button 
-                            disabled={!buyQty || Number(buyQty) < (settings?.minSharesPerPurchase || 1) || buyPending || initializingPayment}
+                            disabled={restricted || !buyQty || Number(buyQty) < (settings?.minSharesPerPurchase || 1) || buyPending || initializingPayment}
                             onClick={() => handleActionClick('buy')}
                             className="w-full bg-brand-emerald text-white py-5 rounded-2xl font-black text-sm flex items-center justify-center gap-2 hover:bg-brand-emerald-600 disabled:opacity-50 transition-all active:scale-[0.98]"
                         >
@@ -412,7 +417,7 @@ const InvestmentPage: React.FC = () => {
                                     <div className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-black text-slate-400 uppercase">Shares</div>
                                 </div>
                                 <button 
-                                    disabled={!reinvestQty || Number(reinvestQty) < 1 || reinvestPending || (Number(reinvestQty) * (settings?.sharePrice || 0)) > summary.dividendBalance}
+                                    disabled={restricted || !reinvestQty || Number(reinvestQty) < 1 || reinvestPending || (Number(reinvestQty) * (settings?.sharePrice || 0)) > summary.dividendBalance}
                                     onClick={() => handleActionClick('reinvest')}
                                     className="bg-blue-500 text-white p-4 rounded-xl shadow-lg shadow-blue-500/20 hover:bg-blue-600 disabled:opacity-20 transition-all active:scale-90"
                                 >
@@ -453,7 +458,7 @@ const InvestmentPage: React.FC = () => {
                                     <div className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-black text-slate-400 uppercase">Shares</div>
                                 </div>
                                 <button 
-                                    disabled={!summary.canExit || !exitQty || Number(exitQty) < 1 || Number(exitQty) > summary.availableShares || exitPending}
+                                    disabled={restricted || !summary.canExit || !exitQty || Number(exitQty) < 1 || Number(exitQty) > summary.availableShares || exitPending}
                                     onClick={() => handleActionClick('exit')}
                                     className="bg-amber-500 text-white p-4 rounded-xl shadow-lg shadow-amber-500/20 hover:bg-amber-600 disabled:opacity-20 transition-all active:scale-90"
                                 >

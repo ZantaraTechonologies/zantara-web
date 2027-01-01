@@ -51,7 +51,7 @@ const UserTransactionsPage: React.FC = () => {
     const limit = 10;
 
     const { currency } = useWalletStore();
-    const { data, isLoading, refetch, isPlaceholderData } = useMyTransactions({
+    const { data, isLoading, isFetching, refetch, isPlaceholderData } = useMyTransactions({
         page,
         limit,
         status: statusFilter === 'all' ? undefined : statusFilter,
@@ -97,7 +97,12 @@ const UserTransactionsPage: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-3">
                     <button 
-                        onClick={() => { refetch(); toast.success('Ledger synchronized'); }}
+                        disabled={isFetching}
+                        onClick={async () => {
+                            const result = await refetch();
+                            if (result.isSuccess) toast.success('Ledger synchronized');
+                            else toast.error('Unable to refresh transactions.');
+                        }}
                         className="p-3 bg-surface border border-slate-100 rounded-2xl text-slate-400 hover:text-emerald-500 transition-colors shadow-sm active:scale-95"
                         title="Sync Ledger"
                     >

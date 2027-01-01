@@ -161,26 +161,6 @@ export default function TransactionsPage() {
         navigate('/admin/transactions', { replace: true });
     }
 
-    async function recheck(reference?: string, transactionId?: string, refId?: string) {
-        const targetRef = reference || transactionId || refId;
-        if (!targetRef) return;
-        
-        const prev = rows.slice();
-        try {
-            const idx = rows.findIndex((r) => r.reference === reference || r.transactionId === transactionId || r.refId === refId);
-            if (idx >= 0) {
-                const copy = rows.slice();
-                (copy[idx] as any).__checking = true;
-                setRows(copy);
-            }
-            await API.post("/services/transaction/status", { refId: targetRef });
-            await fetchData();
-        } catch {
-            console.error('Failed to recheck transaction status');
-            setRows(prev);
-        }
-    }
-
     function exportCSV() {
         const header = [
             "Date",
@@ -371,12 +351,12 @@ export default function TransactionsPage() {
                                         <td className="px-4 py-3 text-right">
                                             <div className="flex items-center gap-1.5 justify-end">
                                                 <button 
-                                                    onClick={() => recheck(r.reference, r.transactionId, r.refId)} 
-                                                    disabled={(!r.reference && !r.transactionId && !r.refId) || (r as any).__checking}
+                                                    onClick={() => fetchData()}
+                                                    disabled={loading}
                                                     className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-emerald-500 transition-all disabled:opacity-30"
-                                                    title="Trace Transaction"
+                                                    title="Refresh transaction list"
                                                 >
-                                                    <RefreshCw size={14} className={(r as any).__checking ? "animate-spin" : ""} />
+                                                    <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                                                 </button>
                                                 <button 
                                                     onClick={() => navigate(`/admin/transactions/${r._id}`)}

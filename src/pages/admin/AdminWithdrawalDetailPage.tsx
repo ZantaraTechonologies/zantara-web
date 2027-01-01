@@ -14,7 +14,13 @@ import { toast } from 'react-hot-toast';
 import * as adminService from '../../services/admin/adminService';
 import { useWalletStore } from '../../store/wallet/walletStore';
 
+import { useFinancialRestriction } from '../../store/financialPolicy';
+import { hasAnyRole } from '../../utils/access';
+import { useAuthStore } from '../../store/auth/authStore';
+
 const AdminWithdrawalDetailPage: React.FC = () => {
+    const restricted = useFinancialRestriction();
+    const canProcess = useAuthStore(state => hasAnyRole(state.user, ['superAdmin'])) && !restricted;
     const { id } = useParams();
     const navigate = useNavigate();
     const { currency } = useWalletStore();
@@ -34,6 +40,7 @@ const AdminWithdrawalDetailPage: React.FC = () => {
         setLoading(true);
         try {
             const response = await adminService.fetchWithdrawalDetails(id!);
+            if (response?.success !== true || response.data?._id !== id) throw new Error();
             setWithdrawal(response.data);
         } catch (err) {
             toast.error("Failed to load withdrawal details");
@@ -44,6 +51,7 @@ const AdminWithdrawalDetailPage: React.FC = () => {
     };
 
     const handleProcess = async (action: 'approve' | 'reject') => {
+        if (!canProcess || processingAction) return;
         if (action === 'reject' && !adminNote.trim()) {
             toast.error("Please provide a reason for rejection");
             return;
@@ -51,11 +59,14 @@ const AdminWithdrawalDetailPage: React.FC = () => {
 
         setProcessingAction(action);
         try {
-            await adminService.processWithdrawal(id!, action, adminNote);
+            const result = await adminService.processWithdrawal(id!, action, adminNote);
+            if (result?.request?._id !== id || result.request.status !== (action === 'approve' ? 'completed' : 'rejected')) {
+                throw new Error('Withdrawal decision not confirmed. Refresh the record.');
+            }
             toast.success(`Withdrawal ${action === 'approve' ? 'approved' : 'rejected'} successfully`);
             loadWithdrawalDetails();
         } catch (err: any) {
-            toast.error(err.response?.data?.error || `Failed to ${action} withdrawal`);
+            if (!useFinancialRestriction.getState()) toast.error(err.message || 'Withdrawal decision not confirmed. Refresh the record.');
         } finally {
             setProcessingAction(null);
         }
@@ -168,7 +179,7 @@ const AdminWithdrawalDetailPage: React.FC = () => {
             </div>
 
             {/* Admin Actions */}
-            {isPending && (
+            {isPending && canProcess && (
                 <div className="bg-amber-500/5 border border-amber-500/20 rounded-3xl p-6">
                     <div className="flex items-start gap-4 mb-6">
                         <ShieldAlert className="text-amber-500 shrink-0 mt-1" size={24} />

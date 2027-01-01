@@ -8,7 +8,6 @@ import {
     Activity, 
     Wallet, 
     Cpu, 
-    CheckCircle2, 
     Lock,
     ChevronDown,
     ChevronUp,
@@ -19,6 +18,8 @@ import {
 import apiClient from '../../../../services/api/apiClient';
 import { CardSkeleton } from '../../../../components/feedback/Skeletons';
 import { toast } from 'react-hot-toast';
+import { balanceView, connectionResult, credentialStatus } from '../../../../utils/integrationStatus';
+import { credentialPatch, metadataPatch } from '../../../../utils/configurationEdits';
 
 interface Provider {
     _id: string;
@@ -26,12 +27,14 @@ interface Provider {
     adapterType: 'vtpass' | 'vas2nets' | 'universal';
     baseUrl: string;
     apiKeyConfigured?: boolean;
-    apiKeyMasked?: string;
+    apiKeyValid?: boolean;
+    secretKeyValid?: boolean;
     secretKeyConfigured?: boolean;
     publicKey?: string;
     status: 'active' | 'inactive' | 'maintenance';
-    balance: number;
-    lastBalanceCheck?: string;
+    balance: number | null;
+    balanceStatus?: 'fresh' | 'stale' | 'unavailable';
+    lastBalanceCheck?: string | null;
     metadata?: Record<string, any>;
 }
 
@@ -158,6 +161,8 @@ const initialFormState: ProviderFormData = {
 };
 
 const HTTP_METHOD_OPTIONS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+const authTemplates = ['Token {{apiKey}}', ...['apiKey', 'secretKey', 'publicKey'].flatMap(key =>
+    ['', 'Bearer ', 'Basic '].map(prefix => `${prefix}{{${key}}}`))];
 
 const VendorGatewaysTab: React.FC = () => {
     const [providers, setProviders] = useState<Provider[]>([]);
@@ -168,6 +173,16 @@ const VendorGatewaysTab: React.FC = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isAdvancedOpen, setIsAdvancedOpen] = useState(true);
     const [testingProviderId, setTestingProviderId] = useState<string | null>(null);
+    const [checkingId, setCheckingId] = useState<string | null>(null);
+    const [probes, setProbes] = useState<Record<string, string>>({});
+    const [balances, setBalances] = useState<Record<string, ReturnType<typeof balanceView>>>({});
+    const [clearPublic, setClearPublic] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const closeEditor = () => {
+        setFormData(initialFormState);
+        setClearPublic(false);
+        setIsModalOpen(false);
+    };
 
     useEffect(() => {
         loadProviders();
@@ -177,9 +192,13 @@ const VendorGatewaysTab: React.FC = () => {
         setLoading(true);
         try {
             const res = await apiClient.get('/admin/providers');
+            if (res.data?.success !== true || !Array.isArray(res.data.data)) throw new Error();
             setProviders(res.data.data);
+            setLoadFailed(false);
+            setProbes({});
+            setBalances({});
         } catch (err) {
-            toast.error("Failed to load providers");
+            setLoadFailed(true);
         } finally {
             setLoading(false);
         }
@@ -204,9 +223,6 @@ const VendorGatewaysTab: React.FC = () => {
                 providerField: String(v)
             }));
         }
-        if (rows.length === 0) {
-            rows = defaultFieldMapRows;
-        }
 
         setFormData({
             _id: provider._id,
@@ -215,7 +231,7 @@ const VendorGatewaysTab: React.FC = () => {
             baseUrl: provider.baseUrl,
             apiKey: '', // Always start blank on edit for credential security
             secretKey: '', // Always start blank on edit for credential security
-            publicKey: provider.publicKey || '',
+            publicKey: '',
             status: provider.status,
 
             purchaseUrl: meta.purchaseUrl || '',
@@ -244,46 +260,49 @@ const VendorGatewaysTab: React.FC = () => {
                 key, meta[key] == null ? '' : JSON.stringify(meta[key], null, 2)
             ])),
 
-            authHeaderName: meta.authHeaderName !== undefined ? meta.authHeaderName : 'Authorization',
-            authHeaderValue: meta.authHeaderValue !== undefined ? meta.authHeaderValue : 'Bearer {{apiKey}}',
+            authHeaderName: meta.authHeaderName ?? '',
+            authHeaderValue: authTemplates.includes(meta.authHeaderValue) ? meta.authHeaderValue : '',
 
             fieldMapRows: rows,
 
-            successPath: meta.successPath || 'status',
-            successValue: meta.successValue || 'success',
+            successPath: meta.successPath ?? '',
+            successValue: String(meta.successValue ?? ''),
             statusPath: meta.statusPath || '',
             transactionIdPath: meta.transactionIdPath || '',
             messagePath: meta.messagePath || '',
-            balancePath: meta.balancePath || 'balance',
-            variationsPath: meta.variationsPath || 'content.variations'
+            balancePath: meta.balancePath ?? '',
+            variationsPath: meta.variationsPath ?? ''
         });
         setIsAdvancedOpen(true);
         setIsModalOpen(true);
     };
 
     const handleCheckBalance = async (id: string) => {
+        setCheckingId(id);
         try {
-            toast.loading("Querying vendor balance...", { id: 'balance-check' });
             const res = await apiClient.get(`/admin/providers/${id}/balance`);
-            toast.success(`Current Balance: ₦${res.data.balance.toLocaleString()}`, { id: 'balance-check' });
-            loadProviders();
+            const view = balanceView(res.data, res.data?.success === true);
+            if (!view.verified || res.data.data?._id !== id) throw new Error();
+            setProviders(prev => prev.map(item => item._id === id ? res.data.data : item));
+            setBalances(prev => ({ ...prev, [id]: view }));
         } catch (err: any) {
-            toast.error(err.response?.data?.message || "Balance check failed", { id: 'balance-check' });
+            const cached = providers.find(item => item._id === id);
+            const failure = err.response?.data;
+            const view = balanceView(failure?.data?._id === id ? failure.data : cached || {});
+            setBalances(prev => ({ ...prev, [id]: { ...view, detail: `Refresh failed. ${view.detail}` } }));
+        } finally {
+            setCheckingId(null);
         }
     };
 
-    const handleTestConnection = async (id: string, name: string) => {
+    const handleTestConnection = async (id: string) => {
         setTestingProviderId(id);
         try {
-            toast.loading(`Testing connection to ${name}...`, { id: `test-conn-${id}` });
             const res = await apiClient.post(`/admin/providers/${id}/test-connection`);
-            if (res.data.success) {
-                toast.success(res.data.message || "Connection verified successfully!", { id: `test-conn-${id}` });
-            } else {
-                toast.error(res.data.message || "Connection test failed", { id: `test-conn-${id}` });
-            }
-        } catch (err: any) {
-            toast.error(err.response?.data?.message || "Connection test failed", { id: `test-conn-${id}` });
+            const result = connectionResult(res.data);
+            setProbes(prev => ({ ...prev, [id]: `${result.label} · ${new Date().toLocaleString()}` }));
+        } catch {
+            setProbes(prev => ({ ...prev, [id]: 'Check failed · authentication unverified' }));
         } finally {
             setTestingProviderId(null);
         }
@@ -313,6 +332,7 @@ const VendorGatewaysTab: React.FC = () => {
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isSaving) return;
 
         // Validation for new provider creation
         if (!editingProvider && !formData.apiKey.trim()) {
@@ -320,35 +340,33 @@ const VendorGatewaysTab: React.FC = () => {
             return;
         }
 
+        const credentials = credentialPatch({ apiKey: formData.apiKey, secretKey: formData.secretKey, publicKey: formData.publicKey });
+        if (!credentials) return void toast.error('Enter new credentials, not masked values. Leave blank to keep existing values.');
+        if (clearPublic && !window.confirm('Remove the saved public key?')) return;
         setIsSaving(true);
         try {
             const payload: any = {
                 name: formData.name.trim(),
                 adapterType: formData.adapterType,
                 baseUrl: formData.baseUrl.trim(),
-                publicKey: formData.publicKey ? formData.publicKey.trim() : undefined,
+                ...credentials,
+                ...(clearPublic ? { publicKey: '' } : {}),
                 status: formData.status
             };
-
-            // Omit blank credential inputs so existing encrypted backend values are retained
-            if (formData.apiKey.trim()) {
-                payload.apiKey = formData.apiKey.trim();
-            }
-
-            if (formData.secretKey.trim()) {
-                payload.secretKey = formData.secretKey.trim();
-            }
 
             // Universal metadata compilation
             if (formData.adapterType === 'universal') {
                 const fieldMap: Record<string, string> = {};
-                formData.fieldMapRows.forEach(row => {
+                for (const row of formData.fieldMapRows) {
                     const zKey = row.zantaraField.trim();
                     const pKey = row.providerField.trim();
+                    if (!!zKey !== !!pKey || Object.hasOwn(fieldMap, zKey) || Object.hasOwn(Object.prototype, zKey)) {
+                        return void toast.error('Complete each mapping and use unique field names.');
+                    }
                     if (zKey && pKey) {
                         fieldMap[zKey] = pKey;
                     }
-                });
+                }
 
                 const metadata: Record<string, any> = {};
 
@@ -379,8 +397,8 @@ const VendorGatewaysTab: React.FC = () => {
 
                 for (const { key, method, label } of bodyFields) {
                     const text = formData.requestBodies[key]?.trim();
-                    if (!text || !acceptsBody(formData[method])) {
-                        // The update API merges metadata. Explicitly remove a previously saved body.
+                    if (!acceptsBody(formData[method])) continue;
+                    if (!text) {
                         if (editingProvider?.metadata?.[key] != null) metadata[key] = null;
                         continue;
                     }
@@ -415,18 +433,31 @@ const VendorGatewaysTab: React.FC = () => {
                 if (formData.balancePath.trim()) metadata.balancePath = formData.balancePath.trim();
                 if (formData.variationsPath.trim()) metadata.variationsPath = formData.variationsPath.trim();
 
-                payload.metadata = metadata;
+                if (editingProvider?.adapterType === 'universal') {
+                    const stored = editingProvider.metadata || {};
+                    const baseline = { method: 'POST', queryMethod: 'POST', balanceMethod: 'GET', variationsMethod: 'GET', verifyMethod: 'POST', ...stored };
+                    for (const key of Object.keys(stored)) {
+                        if (Object.hasOwn(formData, key) && formData[key as keyof ProviderFormData] === '') metadata[key] = null;
+                    }
+                    if (Object.keys(stored.fieldMap || {}).length && !formData.fieldMapRows.length) metadata.fieldMap = null;
+                    const changes = metadataPatch(metadata, baseline);
+                    if (Object.keys(changes).length) payload.metadata = changes;
+                } else payload.metadata = metadata;
             }
 
             if (editingProvider?._id) {
-                await apiClient.put(`/admin/providers/${editingProvider._id}`, payload);
+                const changes = metadataPatch(payload, { ...editingProvider, publicKey: undefined, metadata: undefined });
+                if (!Object.keys(changes).length) return closeEditor();
+                const result = await apiClient.put(`/admin/providers/${editingProvider._id}`, changes);
+                if (result.data?.success !== true) throw new Error();
                 toast.success("Provider configuration updated");
             } else {
-                await apiClient.post('/admin/providers', payload);
+                const result = await apiClient.post('/admin/providers', payload);
+                if (result.data?.success !== true) throw new Error();
                 toast.success("New provider integrated successfully");
             }
 
-            setIsModalOpen(false);
+            closeEditor();
             loadProviders();
         } catch (err: any) {
             toast.error(err.response?.data?.message || "Operation failed");
@@ -438,7 +469,8 @@ const VendorGatewaysTab: React.FC = () => {
     const handleDelete = async (id: string) => {
         if (!window.confirm("Are you sure you want to disconnect this provider?")) return;
         try {
-            await apiClient.delete(`/admin/providers/${id}`);
+            const result = await apiClient.delete(`/admin/providers/${id}`);
+            if (result.data?.success !== true) throw new Error();
             toast.success("Provider removed");
             loadProviders();
         } catch (err: any) {
@@ -447,6 +479,7 @@ const VendorGatewaysTab: React.FC = () => {
     };
 
     if (loading) return <div className="space-y-6"><CardSkeleton /><CardSkeleton /></div>;
+    if (loadFailed) return <p role="alert">Providers unavailable. <button onClick={loadProviders} className="underline">Retry</button></p>;
 
     return (
         <div className="space-y-8">
@@ -466,9 +499,11 @@ const VendorGatewaysTab: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                {providers.map((provider) => (
+                {providers.map((provider) => {
+                    const balance = balances[provider._id] || balanceView(provider);
+                    return (
                     <div key={provider._id} className="group relative bg-surface border border-slate-100 hover:border-emerald-500/30 rounded-3xl p-6 transition-all shadow-sm">
-                        <div className="flex items-start justify-between">
+                        <div className="flex flex-wrap gap-3 items-start justify-between">
                             <div className="flex items-center gap-4">
                                 <div className="w-14 h-14 rounded-2xl bg-slate-100 border border-slate-200 text-emerald-500 flex items-center justify-center transition-transform group-hover:scale-105">
                                     <Cpu size={24} />
@@ -489,19 +524,14 @@ const VendorGatewaysTab: React.FC = () => {
                                             <Activity size={10} />
                                             {provider.status}
                                         </span>
-                                        {provider.apiKeyConfigured && (
-                                            <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[8px] font-mono border border-slate-200">
-                                                <Lock size={8} /> API Key: {provider.apiKeyMasked || 'Configured'}
-                                            </span>
-                                        )}
                                     </div>
                                 </div>
                             </div>
 
                             <div className="flex items-center gap-2">
                                 <button 
-                                    onClick={() => handleTestConnection(provider._id, provider.name)}
-                                    disabled={testingProviderId === provider._id}
+                                    onClick={() => handleTestConnection(provider._id)}
+                                    disabled={!!testingProviderId || !!checkingId}
                                     title="Test Connection"
                                     className="p-3 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 hover:text-emerald-600 hover:border-emerald-500/30 transition-all disabled:opacity-50"
                                 >
@@ -509,6 +539,7 @@ const VendorGatewaysTab: React.FC = () => {
                                 </button>
                                 <button 
                                     onClick={() => handleOpenEditModal(provider)}
+                                    disabled={!!testingProviderId || !!checkingId}
                                     title="Configure Gateway"
                                     className="p-3 bg-slate-100 border border-slate-200 rounded-xl text-slate-400 hover:text-slate-900 transition-all"
                                 >
@@ -516,6 +547,7 @@ const VendorGatewaysTab: React.FC = () => {
                                 </button>
                                 <button 
                                     onClick={() => handleDelete(provider._id)}
+                                    disabled={!!testingProviderId || !!checkingId}
                                     title="Remove Gateway"
                                     className="p-3 bg-slate-100 border border-slate-200 rounded-xl text-slate-400 hover:text-red-500 transition-all"
                                 >
@@ -524,22 +556,29 @@ const VendorGatewaysTab: React.FC = () => {
                             </div>
                         </div>
 
-                        <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="mt-4 text-xs text-body space-y-1" aria-live="polite">
+                            <p>API key: {credentialStatus(provider.apiKeyConfigured, provider.apiKeyValid)}</p>
+                            <p>Secret: {credentialStatus(provider.secretKeyConfigured, provider.secretKeyValid)}</p>
+                            <p>Connection: {testingProviderId === provider._id ? 'Testing…' : probes[provider._id] || 'Not tested in this view'}</p>
+                        </div>
+                        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="bg-slate-100 border border-slate-200 rounded-2xl p-5">
                                 <div className="flex items-center justify-between mb-2">
                                     <span className="text-[9px] font-bold text-slate-600 uppercase tracking-widest leading-none">Vendor Liquidity</span>
                                     <Wallet size={12} className="text-emerald-500" />
                                 </div>
                                 <div className="flex items-end justify-between">
-                                    <h4 className="text-2xl font-black text-slate-900 tracking-tighter">₦{provider.balance?.toLocaleString() || '0'}</h4>
+                                    <h4 className="text-lg font-black text-heading break-all">{balance.value}</h4>
                                     <button 
                                         onClick={() => handleCheckBalance(provider._id)}
+                                        disabled={!!testingProviderId || !!checkingId}
                                         className="p-2 bg-surface hover:bg-emerald-500/20 rounded-lg text-slate-500 hover:text-emerald-500 transition-all border border-slate-200 shadow-sm"
                                         title="Query Balance"
                                     >
-                                        <RefreshCcw size={14} />
+                                        <RefreshCcw className={checkingId === provider._id ? 'animate-spin' : ''} size={14} />
                                     </button>
                                 </div>
+                                <p className="text-xs text-muted mt-2" aria-live="polite">{balance.detail}</p>
                             </div>
 
                             <div className="bg-slate-100 border border-slate-200 rounded-2xl p-5">
@@ -551,35 +590,27 @@ const VendorGatewaysTab: React.FC = () => {
                             </div>
                         </div>
                     </div>
-                ))}
+                );})}
             </div>
 
             {/* Modal Logic */}
             {isModalOpen && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 overflow-y-auto custom-scrollbar">
-                    <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md" onClick={() => setIsModalOpen(false)} />
-                    <div className="relative w-full max-w-3xl bg-surface border border-slate-100 rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 my-8">
+                    <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md" onClick={closeEditor} />
+                    <div role="dialog" aria-modal="true" aria-labelledby="provider-heading" className="relative flex flex-col w-full max-w-3xl max-h-[94dvh] bg-surface border border-slate-100 rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
                         <div className="p-6 border-b border-slate-100 flex items-center justify-between">
                             <div>
-                                <h2 className="text-2xl font-black text-slate-900 tracking-tighter">
+                                <h2 id="provider-heading" className="text-xl sm:text-2xl font-black text-heading tracking-tighter">
                                     {editingProvider?._id ? 'Update Gateway' : 'New API Connection' }
                                 </h2>
                                 <p className="text-slate-500 text-[10px] font-bold tracking-widest mt-0.5 uppercase">
                                     {formData.adapterType === 'universal' ? 'Configure Universal Provider Endpoints & Mappings' : 'Dedicated Gateway Integration'}
                                 </p>
                             </div>
-                            {editingProvider?._id && (
-                                <button
-                                    type="button"
-                                    onClick={() => handleTestConnection(editingProvider._id, editingProvider.name)}
-                                    className="flex items-center gap-1.5 px-4 py-2 bg-slate-100 border border-slate-200 rounded-xl text-[10px] font-black uppercase text-slate-700 hover:text-emerald-600 hover:border-emerald-500/30 transition-all"
-                                >
-                                    <Play size={12} /> Test Connection
-                                </button>
-                            )}
+                            <p className="text-xs text-muted">Save changes before testing the connection.</p>
                         </div>
 
-                        <form onSubmit={handleSave} className="p-6 space-y-6 max-h-[72vh] overflow-y-auto custom-scrollbar">
+                        <form id="provider-editor" onSubmit={handleSave} className="p-6 space-y-6 min-h-0 overflow-y-auto custom-scrollbar">
                             {/* SECTION A: Provider Identity */}
                             <div className="space-y-4">
                                 <h4 className="text-[11px] font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
@@ -646,12 +677,12 @@ const VendorGatewaysTab: React.FC = () => {
                                             <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">API Key / Token</label>
                                             {editingProvider?.apiKeyConfigured && (
                                                 <span className="text-[9px] text-emerald-600 font-bold flex items-center gap-1">
-                                                    <CheckCircle2 size={10} /> Configured ({editingProvider.apiKeyMasked})
+                                                    {credentialStatus(true, editingProvider.apiKeyValid)}
                                                 </span>
                                             )}
                                         </div>
                                         <input 
-                                            type="password"
+                                            type="password" autoComplete="new-password"
                                             value={formData.apiKey}
                                             onChange={(e) => setFormData({...formData, apiKey: e.target.value})}
                                             placeholder={editingProvider?.apiKeyConfigured ? "Leave blank to retain existing key" : "Required for connection"}
@@ -663,28 +694,29 @@ const VendorGatewaysTab: React.FC = () => {
                                             <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Secret Key / Password</label>
                                             {editingProvider?.secretKeyConfigured && (
                                                 <span className="text-[9px] text-emerald-600 font-bold flex items-center gap-1">
-                                                    <CheckCircle2 size={10} /> Configured
+                                                    {credentialStatus(true, editingProvider.secretKeyValid)}
                                                 </span>
                                             )}
                                         </div>
                                         <input 
-                                            type="password"
+                                            type="password" autoComplete="new-password"
                                             value={formData.secretKey}
                                             onChange={(e) => setFormData({...formData, secretKey: e.target.value})}
                                             placeholder={editingProvider?.secretKeyConfigured ? "Leave blank to retain existing secret" : "Optional"}
                                             className="w-full bg-surface border border-slate-200 rounded-2xl px-4 py-3 text-xs text-slate-900 focus:outline-none focus:border-emerald-500/50 font-mono"
                                         />
                                     </div>
-                                    {formData.adapterType === 'vtpass' && (
+                                    {(formData.adapterType === 'vtpass' || formData.adapterType === 'universal') && (
                                         <div className="space-y-1.5 sm:col-span-2">
-                                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Public Key (VTPass Sandbox)</label>
+                                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Public Key</label>
                                             <input 
-                                                type="text"
+                                                type="password" autoComplete="new-password" disabled={clearPublic}
                                                 value={formData.publicKey}
                                                 onChange={(e) => setFormData({...formData, publicKey: e.target.value})}
                                                 className="w-full bg-surface border border-slate-200 rounded-2xl px-4 py-3 text-xs text-slate-900 focus:outline-none focus:border-emerald-500/50 font-mono"
-                                                placeholder="Optional public key"
+                                                placeholder={editingProvider ? 'Blank keeps the saved value' : 'Optional public key'}
                                             />
+                                            {editingProvider?.publicKey && <label className="text-xs"><input type="checkbox" checked={clearPublic} onChange={e => setClearPublic(e.target.checked)} /> Clear saved public key</label>}
                                         </div>
                                     )}
                                 </div>
@@ -926,7 +958,7 @@ const VendorGatewaysTab: React.FC = () => {
                                                     <p className="text-xs text-slate-500 mt-1">
                                                         Choose POST, PUT or PATCH above to add a flat JSON object for that endpoint.
                                                         Use only non-secret values. Keep credentials and templates in the authentication settings.
-                                                        Clear a field or switch to GET or DELETE to remove its saved body.
+                                                        Clear an enabled field to remove its saved body. GET and DELETE preserve saved bodies.
                                                     </p>
                                                 </div>
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -972,13 +1004,14 @@ const VendorGatewaysTab: React.FC = () => {
                                                     </div>
                                                     <div className="space-y-1.5">
                                                         <label className="text-[10px] font-black text-slate-600 uppercase tracking-widest">Auth Header Value Template</label>
-                                                        <input 
-                                                            type="text"
-                                                            placeholder="Bearer {{apiKey}} or {{apiKey}}"
+                                                        <select
                                                             value={formData.authHeaderValue}
                                                             onChange={(e) => setFormData({...formData, authHeaderValue: e.target.value})}
                                                             className="w-full bg-surface border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-indigo-500"
-                                                        />
+                                                        >
+                                                            <option value="">No template</option>
+                                                            {authTemplates.map(template => <option key={template}>{template}</option>)}
+                                                        </select>
                                                     </div>
                                                 </div>
                                             </div>
@@ -1128,18 +1161,17 @@ const VendorGatewaysTab: React.FC = () => {
                         <div className="p-6 pt-4 border-t border-slate-100 flex gap-4 bg-surface">
                             <button 
                                 type="button"
-                                onClick={() => setIsModalOpen(false)} 
+                                onClick={closeEditor}
                                 className="flex-1 py-3 bg-slate-100 rounded-2xl text-[10px] font-black uppercase tracking-widest text-slate-500 hover:text-slate-800 transition-colors"
                             >
                                 Cancel
                             </button>
                             <button 
-                                type="button"
-                                onClick={handleSave} 
+                                type="submit" form="provider-editor"
                                 disabled={isSaving}
                                 className="flex-1 py-3 bg-emerald-500 hover:bg-emerald-400 rounded-2xl text-[10px] font-black uppercase tracking-widest text-slate-950 shadow-xl shadow-emerald-500/20 transition-all disabled:opacity-50"
                             >
-                                {isSaving ? 'Syncing...' : 'Deploy Gateway'}
+                                {isSaving ? 'Saving…' : 'Save provider'}
                             </button>
                         </div>
                     </div>

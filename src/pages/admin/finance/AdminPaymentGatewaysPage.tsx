@@ -41,6 +41,11 @@ import {
 import { toast } from 'react-hot-toast';
 import { isTrustedHostedCheckoutUrl } from '../../../utils/hostedCheckout';
 import { useAuthStore } from '../../../store/auth/authStore';
+import { getFundingMethods, type FundingMethod } from '../../../services/wallet/walletService';
+import { connectionResult, credentialStatus, displayDate, fundingEligibility, merchantApproved } from '../../../utils/integrationStatus';
+import { credentialPatch, maskedCredential, metadataPatch } from '../../../utils/configurationEdits';
+import { useFinancialRestriction } from '../../../store/financialPolicy';
+import { isFinancialRestriction } from '../../../utils/requestErrors';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // PILOT FORM STYLE SYSTEM  ─  Payment Gateway modal
@@ -158,6 +163,11 @@ const AdminPaymentGatewaysPage: React.FC = () => {
     const [capabilities, setCapabilities] = useState<AdapterCapability[]>([]);
     const [capabilitiesError, setCapabilitiesError] = useState<string | null>(null);
     const [testingId, setTestingId] = useState<string | null>(null);
+    const restricted = useFinancialRestriction();
+    const [methods, setMethods] = useState<FundingMethod[] | null>(null);
+    const [listFailed, setListFailed] = useState(false);
+    const [queueFailed, setQueueFailed] = useState(false);
+    const [probes, setProbes] = useState<Record<string, string>>({});
     const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
     const [checkoutClock, setCheckoutClock] = useState(Date.now());
     const fetchRequestId = useRef(0);
@@ -219,12 +229,16 @@ const AdminPaymentGatewaysPage: React.FC = () => {
     // ─── Derived: current adapter spec ──────────────────────────────────────
     const currentSpec = capabilities.find(c => c.code === formAdapterType) ?? null;
     const formIsCanonicalMonnify = formCode === 'monnify' && formAdapterType === 'monnify';
+    const merchantBound = !!selectedGateway && formIsCanonicalMonnify;
     const selectedMonnifyActivationBlocked = Boolean(
         formIsCanonicalMonnify &&
-        (!selectedGateway ||
-            selectedGateway.metadata?.administrativeSandboxOnly ||
-            selectedGateway.metadata?.customerFundingEligibility?.status !== 'eligible')
+        (!selectedGateway || !merchantApproved(selectedGateway, checkoutClock))
     );
+    const closeEditor = () => {
+        setFormCredentials({});
+        setFormMetadata({});
+        setIsEditModalOpen(false);
+    };
 
     useEffect(() => {
         if (!selectedGateway && formIsCanonicalMonnify) {
@@ -239,28 +253,35 @@ const AdminPaymentGatewaysPage: React.FC = () => {
         let gatewaysLoaded = false;
         try {
             setLoading(true);
-            const [gwRes, recRes, capRes] = await Promise.allSettled([
+            const [gwRes, recRes, capRes, funding] = await Promise.allSettled([
                 getPaymentGateways(),
                 getReconciliationTransactions(),
                 getAdapterCapabilities(),
+                getFundingMethods(),
             ]);
             if (requestId !== fetchRequestId.current) return false;
-            if (gwRes.status === 'fulfilled' && gwRes.value.success) {
+            setMethods(funding.status === 'fulfilled' ? funding.value : null);
+            setProbes({});
+            if (gwRes.status === 'fulfilled' && gwRes.value?.success === true && Array.isArray(gwRes.value.data)) {
                 setGateways(gwRes.value.data || []);
                 gatewaysLoaded = true;
             } else {
                 setGateways([]);
             }
-            if (recRes.status === 'fulfilled' && recRes.value.success) {
+            setListFailed(!gatewaysLoaded);
+            if (recRes.status === 'fulfilled' && recRes.value?.success === true && Array.isArray(recRes.value.data)) {
+                setQueueFailed(false);
                 setReconciliations(recRes.value.data || []);
             } else {
+                setQueueFailed(true);
                 setReconciliations([]);
             }
-            if (capRes.status === 'fulfilled' && capRes.value.success && capRes.value.data?.length) {
+            if (capRes.status === 'fulfilled' && capRes.value?.success === true && Array.isArray(capRes.value.data) && capRes.value.data.length) {
                 setCapabilities(capRes.value.data);
                 setCapabilitiesError(null);
             } else {
                 // Backend registry is the single source of truth — no local fallback.
+                setCapabilities([]);
                 setCapabilitiesError('Adapter capabilities could not be loaded from the backend registry.');
             }
         } catch (error: any) {
@@ -285,13 +306,14 @@ const AdminPaymentGatewaysPage: React.FC = () => {
         const now = Date.now();
         const nextExpiry = Math.min(
             ...gateways
-                .map(gateway => Date.parse(gateway.metadata?.checkoutValidation?.expiresAt || ''))
+                .flatMap(gateway => [gateway.metadata?.checkoutValidation, gateway.metadata?.customerFundingEligibility])
+                .map(evidence => Date.parse(evidence?.expiresAt || ''))
                 .filter(expiry => Number.isFinite(expiry) && expiry > now),
         );
         if (!Number.isFinite(nextExpiry)) return;
         const timer = window.setTimeout(
             () => setCheckoutClock(Date.now()),
-            Math.max(0, nextExpiry - now + 50),
+            Math.min(2147483647, Math.max(0, nextExpiry - now + 50)),
         );
         return () => window.clearTimeout(timer);
     }, [gateways, checkoutClock]);
@@ -301,11 +323,14 @@ const AdminPaymentGatewaysPage: React.FC = () => {
         try {
             setTestingId(gateway._id);
             const res = await testGatewayConnection(gateway._id);
-            if (res.success) toast.success(res.message || `Connection to ${gateway.name} succeeded!`);
-            else toast.error(res.message || `Connection to ${gateway.name} failed`);
-            fetchData();
+            const result = connectionResult(res, true);
+            const time = displayDate(res?.lastHealthCheck?.checkedAt);
+            setProbes(prev => ({ ...prev, [gateway._id]: `${result.label} · ${time || 'time unavailable'}` }));
+            if (time) setGateways(prev => prev.map(item => item._id === gateway._id
+                ? { ...item, lastHealthCheck: res.lastHealthCheck } : item));
         } catch (error: any) {
-            toast.error(error.response?.data?.message || error.message || 'Connection test failed');
+            setProbes(prev => ({ ...prev, [gateway._id]: error.response?.data?.code === 'STAGING_SANDBOX_REQUIRED'
+                ? 'Staging requires a sandbox gateway.' : 'Test unavailable · authentication unverified' }));
         } finally {
             setTestingId(null);
         }
@@ -315,7 +340,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
         if (
             gateway.code === 'monnify' &&
             gateway.adapterType === 'monnify' &&
-            (gateway.metadata?.administrativeSandboxOnly || gateway.metadata?.customerFundingEligibility?.status !== 'eligible')
+            !merchantApproved(gateway, Date.now())
         ) {
             toast.error('Complete Monnify customer-funding eligibility and activate the gateway before making it default.');
             return;
@@ -333,7 +358,8 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                 try {
                     setActionLoadingId(gateway._id);
                     const res = await setDefaultGateway(gateway._id);
-                    if (res.success) { toast.success(`${gateway.name} is now the default payment gateway`); fetchData(); }
+                    if (res?.success !== true) throw new Error('Default change not confirmed. Refresh before retrying.');
+                    toast.success(`${gateway.name} is now the default payment gateway`); fetchData();
                 } catch (error: any) {
                     toast.error(error.response?.data?.message || error.message || 'Failed to set default gateway');
                 } finally {
@@ -348,10 +374,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
         const nextStatus = gateway.status === 'active' ? 'inactive' : 'active';
         const isDeactivating = nextStatus === 'inactive';
         const isCanonicalMonnify = gateway.code === 'monnify' && gateway.adapterType === 'monnify';
-        if (!isDeactivating && isCanonicalMonnify && (
-            gateway.metadata?.administrativeSandboxOnly ||
-            gateway.metadata?.customerFundingEligibility?.status !== 'eligible'
-        )) {
+        if (!isDeactivating && isCanonicalMonnify && !merchantApproved(gateway, Date.now())) {
             toast.error('Complete paid checkout validation and customer-funding eligibility before activation.');
             return;
         }
@@ -360,13 +383,14 @@ const AdminPaymentGatewaysPage: React.FC = () => {
             title: isDeactivating ? `Deactivate ${gateway.name}?` : `Activate ${gateway.name}?`,
             message: isDeactivating
                 ? 'New wallet funding transactions will no longer be initialized through this gateway. Existing transactions retain their gateway binding.'
-                : `Activating ${gateway.name} allows users to fund wallets through its enabled channels. Other active gateways remain active simultaneously.`,
+                : `Activate ${gateway.name} in ${gateway.environment.toUpperCase()}? Customer routing still depends on eligibility and deployment policy.`,
             type: isDeactivating ? 'warning' : 'info',
             onConfirm: async () => {
                 try {
                     setActionLoadingId(gateway._id);
                     const res = await updateGatewayStatus(gateway._id, nextStatus);
-                    if (res.success) { toast.success(`${gateway.name} is now ${nextStatus.toUpperCase()}`); fetchData(); }
+                    if (res?.success !== true) throw new Error('Status change not confirmed. Refresh before retrying.');
+                    toast.success(`${gateway.name} is now ${nextStatus.toUpperCase()}`); fetchData();
                 } catch (error: any) {
                     toast.error(error.response?.data?.message || error.message || 'Failed to update status');
                 } finally {
@@ -394,13 +418,15 @@ const AdminPaymentGatewaysPage: React.FC = () => {
     const handleMerchantReplacement = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!replacementGateway) return;
+        if ([replacementCredentials.publicKey, replacementCredentials.secretKey, replacementCredentials.webhookSecret,
+            replacementCredentials.contractCode].some(maskedCredential)) return void toast.error('Enter new, unmasked merchant credentials.');
         if (!replacementCredentials.confirmed) {
             toast.error('Confirm the intentional Monnify merchant replacement before continuing');
             return;
         }
         try {
             setReplacementSaving(true);
-            await replaceMonnifyMerchant(replacementGateway._id, {
+            const result = await replaceMonnifyMerchant(replacementGateway._id, {
                 publicKey: replacementCredentials.publicKey.trim(),
                 secretKey: replacementCredentials.secretKey.trim(),
                 webhookSecret: replacementCredentials.webhookSecret.trim() || undefined,
@@ -412,10 +438,12 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                     ? 'replace-monnify-live-merchant'
                     : 'replace-monnify-merchant',
             });
+            if (result?.success !== true) throw new Error('Replacement not confirmed. Refresh before retrying.');
             toast.success('Monnify merchant replaced. It remains inactive and admin-isolated until paid validation and eligibility approval are complete.');
             setReplacementGateway(null);
             fetchData();
         } catch (error: any) {
+            if (isFinancialRestriction(error)) { setReplacementGateway(null); return; }
             toast.error(error.response?.data?.message || error.message || 'Merchant replacement failed');
         } finally {
             setReplacementCredentials(emptyReplacementCredentials());
@@ -464,12 +492,13 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                 setCheckoutUrl('');
                 setCheckoutReference(result.reference || 'Unavailable');
                 setCheckoutPending(true);
-                toast(result.message || 'Checkout initialization is pending. Do not retry this reference.');
+                toast('Checkout initialization is pending. Do not retry this reference.');
                 fetchData();
                 return;
             }
             const checkoutHost = MONNIFY_CHECKOUT_HOSTS[checkoutGateway.environment];
             if (
+                result.success !== true || !result.reference || result.provider !== 'monnify' ||
                 result.environment !== checkoutGateway.environment ||
                 !isTrustedHostedCheckoutUrl(result.authorizationUrl || '', 'monnify', checkoutHost)
             ) {
@@ -485,6 +514,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
             toast.success(`${checkoutGateway.environment.toUpperCase()} validation checkout initialized`);
             fetchData();
         } catch (error: any) {
+            if (isFinancialRestriction(error)) { setCheckoutGateway(null); return; }
             const failure = error.response?.data;
             if (failure?.reference && ['PAYMENT_INITIALIZATION_AMBIGUOUS', 'MONNIFY_VALIDATION_CHECKOUT_CONFIGURATION_CHANGED'].includes(failure.code)) {
                 setCheckoutUrl('');
@@ -540,17 +570,19 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                     : 'enable-monnify-test-customer-funding',
             });
             if (result.httpStatus === 202) {
-                const message = result.message || 'Monnify has not conclusively verified the validation payment.';
+                const message = 'Monnify has not conclusively verified the validation payment.';
                 setEligibilityPendingMessage(`${message} Do not retry automatically; check again manually later.`);
                 toast(message);
                 return;
             }
-            if (result.success !== true || (result.status && result.status !== 'success')) {
-                toast.error(result.message || 'Monnify did not confirm customer-funding eligibility.');
+            if (result.success !== true || (result.status && result.status !== 'success') || result.httpStatus !== 200 ||
+                result.eligibility?.status !== 'eligible' || result.eligibility.reference !== reference ||
+                result.eligibility.gatewayId !== eligibilityGateway._id || result.eligibility.environment !== eligibilityGateway.environment) {
+                toast.error('Monnify did not confirm customer-funding eligibility.');
                 await fetchData();
                 return;
             }
-            toast.success('Customer funding is eligible. The gateway remains inactive; activate it separately when ready.');
+            toast.success('Merchant approved. The gateway remains inactive; activate it separately when ready.');
             setEligibilityGateway(null);
             setGateways([]);
             const refreshed = await fetchData();
@@ -558,6 +590,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                 toast.error('Customer funding was enabled, but the gateway could not be refreshed. Reload this page before continuing.');
             }
         } catch (error: any) {
+            if (isFinancialRestriction(error)) { setEligibilityGateway(null); return; }
             const failure = error.response?.data;
             if (failure?.refreshRequired === true) {
                 setEligibilityGateway(null);
@@ -597,6 +630,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
         gateways.find(candidate => candidate._id === transaction.gatewayId);
 
     const isRecoveryActionAvailable = (transaction: ReconciliationTransaction) => {
+        if (restricted) return false;
         const gateway = recoveryGatewayFor(transaction);
         return Boolean(
             transaction.recoveryAvailable &&
@@ -671,7 +705,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                     await fetchData();
                     return;
                 }
-                const message = result.message || 'Recovery verification is already in progress.';
+                const message = 'Recovery verification is already in progress.';
                 setRecoveryMessage(message);
                 toast(message);
                 return;
@@ -680,7 +714,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                 result,
                 recoveryTarget.transaction.reference,
             )) {
-                toast.error(result.message || 'The gateway-test payment was not safely recovered.');
+                toast.error('The gateway-test payment was not safely recovered.');
                 setRecoveryTarget(null);
                 setRecoveryNote('');
                 setRecoveryConfirmed(false);
@@ -698,6 +732,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
             setGateways([]);
             await fetchData();
         } catch (error: any) {
+            if (isFinancialRestriction(error)) { closeGatewayTestRecovery(); return; }
             const failure = error.response?.data;
             if (failure?.refreshRequired === true) {
                 setRecoveryTarget(null);
@@ -729,7 +764,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
             setFormChannels(gateway.supportedChannels || []);
             setFormMetadata({ contractCode: gateway.metadata?.contractCode || '' });
             // Secret fields always start blank on edit
-            setFormCredentials({ publicKey: gateway.publicKey || '', secretKey: '', webhookSecret: '' });
+            setFormCredentials({});
         } else {
             // No local fallback: the backend registry is the single source of truth.
             if (!capabilities.length) {
@@ -739,7 +774,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
             const defaultSpec = capabilities.find(c => c.code === 'paystack') ?? capabilities[0];
             setSelectedGateway(null);
             setFormName('');
-            setFormCode('');
+            setFormCode(defaultSpec.code === 'monnify' ? 'monnify' : '');
             setFormAdapterType(defaultSpec.code);
             setFormStatus('inactive');
             setFormEnvironment('test');
@@ -759,7 +794,10 @@ const AdminPaymentGatewaysPage: React.FC = () => {
         if (!spec) return;
         setFormAdapterType(code);
         if (!selectedGateway) {
-            setFormBaseUrl(spec.defaultBaseUrl);
+            setFormCode(code === 'monnify' ? 'monnify' : slugify(formName));
+            setFormBaseUrl(code === 'monnify' ? MONNIFY_API_BASES[formEnvironment] : spec.defaultBaseUrl);
+            setFormStatus('inactive');
+            setFormIsDefault(false);
             setFormChannels([...spec.supportedChannels]);
             setFormMetadata({});
             setFormCredentials({ publicKey: '', secretKey: '', webhookSecret: '' });
@@ -770,7 +808,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
     const handleNameChange = (value: string) => {
         setFormName(value);
         if (!selectedGateway) {
-            setFormCode(slugify(value));
+            setFormCode(formAdapterType === 'monnify' ? 'monnify' : slugify(value));
         }
     };
 
@@ -795,6 +833,16 @@ const AdminPaymentGatewaysPage: React.FC = () => {
     // ─── Form submit ─────────────────────────────────────────────────────────
     const handleFormSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const credentials = credentialPatch(formCredentials);
+        if (!currentSpec) return void toast.error('Adapter registry unavailable. Refresh before editing.');
+        if (!selectedGateway && (formCode === 'monnify') !== (formAdapterType === 'monnify')) {
+            return void toast.error('Use the Monnify adapter and canonical Monnify code together.');
+        }
+        if (!credentials || Object.values(formMetadata).some(maskedCredential)) return void toast.error('Enter new values, not masked credentials.');
+        if (formStatus === 'active' && currentSpec.credentialFields.some(field => field.required && !credentials[field.key] &&
+            !(field.key === 'secretKey' ? selectedGateway?.secretKeyValid : field.key === 'publicKey' ? selectedGateway?.publicKeyConfigured : selectedGateway?.webhookSecretValid))) {
+            return void toast.error('Configure the required credentials before activating.');
+        }
 
         let confirmEnvironmentChange: 'create-live' | 'test-to-live' | undefined;
         if (formEnvironment === 'live' && (!selectedGateway || selectedGateway.environment !== 'live')) {
@@ -811,8 +859,9 @@ const AdminPaymentGatewaysPage: React.FC = () => {
             // Build metadata from current adapter's metadataFields
             const metadataPayload: Record<string, string> = {};
             (currentSpec?.metadataFields || []).forEach(field => {
-                if (formMetadata[field.key] !== undefined) {
-                    metadataPayload[field.key] = formMetadata[field.key];
+                const value = formMetadata[field.key]?.trim();
+                if (value && value !== selectedGateway?.metadata?.[field.key]) {
+                    metadataPayload[field.key] = value;
                 }
             });
 
@@ -824,30 +873,26 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                 isDefault: formIsDefault,
                 priority: Number(formPriority) || 1,
                 baseUrl: formBaseUrl.trim(),
-                publicKey: (formCredentials.publicKey || '').trim(),
+                ...credentials,
                 supportedChannels: formChannels,
-                metadata: metadataPayload,
+                ...(Object.keys(metadataPayload).length ? { metadata: metadataPayload } : {}),
                 ...(confirmEnvironmentChange ? { confirmEnvironmentChange } : {}),
             };
 
-            // Only send secrets if non-empty (blank = retain existing)
-            if ((formCredentials.secretKey || '').trim() !== '') {
-                payload.secretKey = formCredentials.secretKey.trim();
-            }
-            if ((formCredentials.webhookSecret || '').trim() !== '') {
-                payload.webhookSecret = formCredentials.webhookSecret.trim();
-            }
-
             if (selectedGateway) {
-                await updatePaymentGateway(selectedGateway._id, payload);
+                const changes = metadataPatch(payload, { ...selectedGateway, publicKey: undefined, metadata: undefined, baseUrl: selectedGateway.baseUrl || '' });
+                if (!Object.keys(changes).length) return closeEditor();
+                const result = await updatePaymentGateway(selectedGateway._id, changes);
+                if (result?.success !== true) throw new Error('Update not confirmed. Refresh before retrying.');
                 toast.success(`${formName} updated successfully`);
             } else {
                 payload.code = formCode.toLowerCase().trim();
-                await createPaymentGateway(payload);
+                const result = await createPaymentGateway(payload);
+                if (result?.success !== true) throw new Error('Creation not confirmed. Refresh before retrying.');
                 toast.success(`Payment gateway ${formName} registered successfully`);
             }
 
-            setIsEditModalOpen(false);
+            closeEditor();
             fetchData();
         } catch (error: any) {
             toast.error(error.response?.data?.message || error.message || 'Failed to save gateway configuration');
@@ -890,7 +935,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                     </button>
                     <button
                         onClick={() => openEditModal()}
-                        disabled={!capabilities.length}
+                        disabled={loading || listFailed || !capabilities.length}
                         className="px-4 py-2 bg-brand-emerald text-white rounded-xl text-xs font-bold hover:bg-emerald-600 transition-all flex items-center gap-2 shadow-sm shadow-emerald-500/20 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-brand-emerald disabled:active:scale-100"
                     >
                         <Plus className="w-4 h-4" />
@@ -900,6 +945,8 @@ const AdminPaymentGatewaysPage: React.FC = () => {
             </div>
 
             {/* Capabilities warning (backend registry unreachable → no local fallback) */}
+            {listFailed && <p role="alert" className="text-danger">Gateway list unavailable. Refresh before managing gateways.</p>}
+            {queueFailed && <p role="alert" className="text-danger">Reconciliation records unavailable.</p>}
             {capabilitiesError && (
                 <div className="flex items-center justify-between gap-3 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
                     <div className="flex items-center gap-2">
@@ -925,14 +972,14 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                     <div className="p-3 bg-slate-100 text-slate-700 rounded-xl"><Layers className="w-5 h-5" /></div>
                     <div>
                         <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Gateways</div>
-                        <div className="text-xl font-black text-slate-900">{gateways.length}</div>
+                        <div className="text-xl font-black text-slate-900">{loading || listFailed ? '—' : gateways.length}</div>
                     </div>
                 </div>
                 <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4">
                     <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl"><Activity className="w-5 h-5" /></div>
                     <div>
                         <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Active Gateways</div>
-                        <div className="text-xl font-black text-emerald-600">{activeCount} Concurrent</div>
+                        <div className="text-xl font-black text-emerald-600">{loading || listFailed ? '—' : activeCount}</div>
                     </div>
                 </div>
                 <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4">
@@ -940,7 +987,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                     <div>
                         <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Default Fallback</div>
                         <div className="text-base font-black text-slate-900 truncate max-w-[150px]">
-                            {defaultGateway ? defaultGateway.name : 'None Assigned'}
+                            {loading || listFailed ? '—' : defaultGateway ? defaultGateway.name : 'None Assigned'}
                         </div>
                     </div>
                 </div>
@@ -950,7 +997,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                     </div>
                     <div>
                         <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Reconciliation Issues</div>
-                        <div className={`text-xl font-black ${issuesCount > 0 ? 'text-amber-600' : 'text-slate-900'}`}>{issuesCount} In-Flight</div>
+                        <div className={`text-xl font-black ${issuesCount > 0 ? 'text-amber-600' : 'text-slate-900'}`}>{loading || queueFailed ? '—' : `${issuesCount} In-Flight`}</div>
                     </div>
                 </div>
             </div>
@@ -962,7 +1009,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                     className={`pb-3 text-xs font-bold tracking-tight transition-all flex items-center gap-2 relative ${activeTab === 'gateways' ? 'text-brand-emerald border-b-2 border-brand-emerald' : 'text-slate-500 hover:text-slate-800'}`}
                 >
                     <CreditCard className="w-4 h-4" />
-                    <span>Payment Gateways ({gateways.length})</span>
+                    <span>Payment Gateways ({listFailed || loading ? '—' : gateways.length})</span>
                 </button>
                 <button
                     onClick={() => setActiveTab('reconciliation')}
@@ -989,10 +1036,12 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                     {gateways.map(gw => {
                         const isTesting = testingId === gw._id;
                         const isActionBusy = actionLoadingId === gw._id;
-                        const healthStatus = gw.lastHealthCheck?.status || 'unknown';
+                        const checkedAt = displayDate(gw.lastHealthCheck?.checkedAt);
+                        const lastSuccess = gw.lastHealthCheck?.status === 'online' && checkedAt;
                         const isCanonicalMonnify = gw.code === 'monnify' && gw.adapterType === 'monnify';
                         const isAdminIsolated = gw.metadata?.administrativeSandboxOnly === true;
-                        const isCustomerEligible = gw.metadata?.customerFundingEligibility?.status === 'eligible';
+                        const isCustomerEligible = fundingEligibility(gw, methods);
+                        const approved = merchantApproved(gw, checkoutClock);
                         const hasExactMonnifyBase = isCanonicalMonnify && gw.baseUrl === MONNIFY_API_BASES[gw.environment];
                         const checkoutEvidence = gw.metadata?.checkoutValidation;
                         const checkoutExpiresAt = checkoutEvidence?.expiresAt
@@ -1008,17 +1057,20 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                         );
                         const canReviewEligibility = Boolean(
                             hasExactMonnifyBase && isAdminIsolated && gw.status === 'inactive' && !gw.isDefault &&
-                            checkoutEvidenceMatchesGateway && checkoutEvidence?.reference && !checkoutEvidenceExpired &&
+                            checkoutEvidenceMatchesGateway && checkoutEvidence?.reference && Number.isFinite(checkoutExpiresAt) && !checkoutEvidenceExpired &&
                             ['initialized', 'ambiguous'].includes(checkoutEvidence.status)
                         );
-                        const monnifyActivationBlocked = isCanonicalMonnify && (isAdminIsolated || !isCustomerEligible);
+                        const monnifyActivationBlocked = isCanonicalMonnify && !approved;
+                        const activationBlocked = monnifyActivationBlocked || !gw.secretKeyValid ||
+                            (gw.webhookSecretConfigured && !gw.webhookSecretValid) ||
+                            (['paystack', 'monnify'].includes(gw.adapterType) && !gw.publicKeyConfigured);
                         return (
                             <div
                                 key={gw._id}
-                                className={`bg-white rounded-2xl border p-5 shadow-sm transition-all relative flex flex-col justify-between ${gw.isDefault ? 'border-brand-emerald/40 ring-1 ring-brand-emerald/20' : 'border-slate-100 hover:border-slate-200'}`}
+                                className={`bg-surface min-w-0 rounded-2xl border p-5 shadow-sm transition-all relative flex flex-col justify-between ${gw.isDefault ? 'border-brand-emerald/40 ring-1 ring-brand-emerald/20' : 'border-slate-100 hover:border-slate-200'}`}
                             >
                                 <div>
-                                    <div className="flex items-start justify-between gap-3 mb-4">
+                                    <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                                         <div>
                                             <div className="flex items-center gap-2 mb-1">
                                                 <h3 className="font-bold text-slate-900 text-base">{gw.name}</h3>
@@ -1038,24 +1090,21 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                         </div>
                                     </div>
 
-                                    {isCanonicalMonnify && (
                                         <div className="mb-4 flex flex-wrap gap-2">
                                             {isAdminIsolated && (
                                                 <span className="px-2.5 py-1 text-[10px] font-black rounded-full uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200">
                                                     Admin Isolated
                                                 </span>
                                             )}
-                                            <span className={`px-2.5 py-1 text-[10px] font-black rounded-full uppercase tracking-wider border ${isCustomerEligible ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
-                                                Customer Funding: {isCustomerEligible ? 'Eligible' : 'Ineligible'}
+                                            <span className={`px-2.5 py-1 text-[10px] font-black rounded-full uppercase tracking-wider border ${isCustomerEligible && !restricted ? 'bg-success text-success border-emerald-200' : 'bg-warning text-warning border-amber-200'}`}>
+                                                Funding route: {isCustomerEligible === null ? 'Unverified' : isCustomerEligible ? 'Eligible' : 'Ineligible'}{restricted && ' · Staging disabled'}
                                             </span>
                                             {checkoutEvidence?.status && (
                                                 <span className="px-2.5 py-1 text-[10px] font-black rounded-full uppercase tracking-wider bg-violet-50 text-violet-700 border border-violet-200">
-                                                    Validation: {checkoutEvidenceExpired ? 'expired locally' : checkoutEvidence.status}
+                                                    {approved ? 'Merchant approved' : checkoutEvidenceExpired ? 'Approval window expired' : `Validation: ${checkoutEvidence.status}`}
                                                 </span>
                                             )}
                                         </div>
-                                    )}
-
                                     <div className="mb-4">
                                         <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Supported Channels</div>
                                         <div className="flex flex-wrap gap-1.5">
@@ -1076,19 +1125,20 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                             <Lock className="w-3 h-3" />
                                             <span>Credential Security</span>
                                         </div>
-                                        <div className="grid grid-cols-2 gap-2 text-xs">
+                                        <div className="grid gap-2 text-xs">
                                             {[
-                                                { label: 'Secret Key', configured: gw.secretKeyConfigured },
-                                                { label: 'Webhook Secret', configured: gw.webhookSecretConfigured },
-                                            ].map(({ label, configured }) => (
+                                                { label: gw.adapterType === 'monnify' ? 'API Key' : 'Public Key', configured: gw.publicKeyConfigured },
+                                                { label: 'Secret Key', configured: gw.secretKeyConfigured, valid: gw.secretKeyValid },
+                                                { label: 'Webhook Secret', configured: gw.webhookSecretConfigured, valid: gw.webhookSecretValid },
+                                            ].map(({ label, configured, valid }) => (
                                                 <div key={label} className="flex items-center gap-2">
-                                                    {configured
+                                                    {configured && valid !== false
                                                         ? <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                                                         : <AlertCircle className="w-4 h-4 text-slate-400 shrink-0" />}
                                                     <div>
                                                         <div className="text-[10px] text-slate-500">{label}</div>
                                                         <div className={`font-bold text-[11px] ${configured ? 'text-slate-800' : 'text-slate-500'}`}>
-                                                            {configured ? 'Configured' : 'Missing'}
+                                                            {credentialStatus(configured, valid)}
                                                         </div>
                                                     </div>
                                                 </div>
@@ -1096,19 +1146,14 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                         </div>
                                     </div>
 
-                                    <div className="mb-5 flex items-center justify-between text-xs p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                                        <div className="flex items-center gap-2">
-                                            <span className={`w-2.5 h-2.5 rounded-full ${healthStatus === 'online' ? 'bg-emerald-500 ring-4 ring-emerald-100' : healthStatus === 'offline' ? 'bg-rose-500 ring-4 ring-rose-100' : 'bg-slate-400'}`} />
-                                            <div>
-                                                <div className="font-bold text-slate-800 capitalize text-[11px]">Health: {healthStatus}</div>
-                                                {gw.lastHealthCheck?.checkedAt && (
-                                                    <div className="text-[10px] text-slate-500">Checked {new Date(gw.lastHealthCheck.checkedAt).toLocaleTimeString()}</div>
-                                                )}
-                                            </div>
+                                    <div className="mb-5 flex flex-wrap gap-2 items-center justify-between text-xs p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                                        <div aria-live="polite" className="text-body">
+                                            <p>{probes[gw._id] || 'Remote authentication unverified in this view'}</p>
+                                            <p className="text-muted">{lastSuccess ? `Last successful test: ${lastSuccess}` : checkedAt && gw.lastHealthCheck?.status === 'offline' ? `Last test failed: ${checkedAt}. Last success unavailable.` : 'No verified test history'}</p>
                                         </div>
                                         <button
                                             onClick={() => handleTestConnection(gw)}
-                                            disabled={isTesting}
+                                            disabled={!!testingId || !!actionLoadingId}
                                             className="px-2.5 py-1 text-[10px] font-bold text-brand-emerald bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-all flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
                                         >
                                             <RefreshCw className={`w-3 h-3 ${isTesting ? 'animate-spin' : ''}`} />
@@ -1116,29 +1161,31 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                         </button>
                                     </div>
 
-                                    {isCanonicalMonnify && (
+                                    {isCanonicalMonnify && gw.status === 'inactive' && !gw.isDefault && (
                                         <div className="mb-5 rounded-xl border border-violet-200 bg-violet-50/70 p-3 space-y-2 dark:border-violet-400/20 dark:bg-violet-500/10">
                                             <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-wider text-violet-700 dark:text-violet-300">
                                                 <ShieldCheck className="w-3.5 h-3.5" />
-                                                Privileged Monnify Lifecycle
+                                                {approved ? 'Merchant settings' : 'Merchant verification'}
                                             </div>
-                                            <p className="text-[11px] leading-relaxed text-violet-700/80 dark:text-violet-200/80">
-                                                Validation is administrative and non-creditable. Customer funding stays unavailable while admin isolation is present.
+                                            <p className="text-xs leading-relaxed text-violet-700">
+                                                {approved ? 'Approved. Activate separately when ready.' : isAdminIsolated ? 'A connection test cannot approve funding. Validation payments do not credit wallets.' : 'Approval not confirmed. Review merchant configuration before activation.'}
                                             </p>
-                                            {checkoutRetryBlocked ? (
+                                            {isAdminIsolated && checkoutRetryBlocked ? (
                                                 <p className="text-[11px] leading-relaxed text-amber-700 dark:text-amber-200">
-                                                    This validation attempt is still protected. Use Check Eligibility for the same reference. A new checkout is allowed only after Monnify confirms FAILED or EXPIRED, or after the local evidence expires{checkoutEvidence?.expiresAt ? ` at ${new Date(checkoutEvidence.expiresAt).toLocaleString()}` : ''}.
+                                                    Attempt Locked. {canReviewEligibility ? 'Use Check Eligibility for the same reference.' : 'Refresh and review reconciliation.'} A new checkout is allowed only after Monnify confirms FAILED or EXPIRED, or after the local evidence expires{checkoutEvidence?.expiresAt ? ` at ${new Date(checkoutEvidence.expiresAt).toLocaleString()}` : ''}.
                                                 </p>
                                             ) : isAdminIsolated && checkoutEvidenceExpired ? (
                                                 <p className="text-[11px] leading-relaxed text-emerald-700 dark:text-emerald-200">
-                                                    The previous validation evidence expired locally. Validate {gw.environment.toUpperCase()} can be used for a deliberate fresh checkout.
+                                                    The approval window closed. Reconcile the previous payment before starting a new checkout.
                                                 </p>
                                             ) : isAdminIsolated && !checkoutEvidence ? (
                                                 <p className="text-[11px] leading-relaxed text-emerald-700 dark:text-emerald-200">
                                                     No validation attempt is active. Validate {gw.environment.toUpperCase()} can be used.
                                                 </p>
                                             ) : null}
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            <fieldset disabled={restricted || !!testingId} className="grid grid-cols-1 gap-2">
+                                                <details>
+                                                    <summary className="text-xs cursor-pointer mb-2">Changing merchant?</summary>
                                                 <button
                                                     onClick={() => openMerchantReplacement(gw)}
                                                     disabled={gw.status !== 'inactive' || gw.isDefault}
@@ -1147,7 +1194,8 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                                 >
                                                     Replace Merchant
                                                 </button>
-                                                <button
+                                                </details>
+                                                {isAdminIsolated && !checkoutRetryBlocked && <button
                                                     onClick={() => openCheckoutTest(gw)}
                                                     disabled={!hasExactMonnifyBase || !isAdminIsolated || gw.status !== 'inactive' || gw.isDefault || checkoutRetryBlocked}
                                                     title={checkoutRetryBlocked
@@ -1157,8 +1205,8 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                                             : `Initialize an isolated ${gw.environment.toUpperCase()} validation checkout`}
                                                     className="px-3 py-2 text-[11px] font-bold rounded-lg bg-violet-600 text-white hover:bg-violet-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                                 >
-                                                    {checkoutRetryBlocked ? `${gw.environment.toUpperCase()} Attempt Locked` : `Validate ${gw.environment.toUpperCase()}`}
-                                                </button>
+                                                    Validate {gw.environment.toUpperCase()} checkout
+                                                </button>}
                                                 {canReviewEligibility && (
                                                     <button
                                                         onClick={() => openEligibilityReview(gw)}
@@ -1167,16 +1215,16 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                                         Check Eligibility
                                                     </button>
                                                 )}
-                                            </div>
+                                            </fieldset>
                                         </div>
                                     )}
                                 </div>
 
-                                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
                                         <button
                                             onClick={() => handleToggleStatus(gw)}
-                                            disabled={isActionBusy || (gw.status !== 'active' && monnifyActivationBlocked)}
+                                            disabled={isActionBusy || !!testingId || (gw.status !== 'active' && activationBlocked)}
                                             title={gw.status !== 'active' && monnifyActivationBlocked ? 'Paid validation and customer-funding eligibility are required before activation' : undefined}
                                             className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${gw.status === 'active' ? 'text-slate-600 bg-slate-100 hover:bg-slate-200' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'}`}
                                         >
@@ -1185,7 +1233,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                         {!gw.isDefault && (
                                             <button
                                                 onClick={() => handleSetDefault(gw)}
-                                                disabled={isActionBusy || gw.status !== 'active' || monnifyActivationBlocked}
+                                                disabled={isActionBusy || gw.status !== 'active' || activationBlocked || isCustomerEligible !== true}
                                                 title={monnifyActivationBlocked ? 'Customer-funding eligibility and removal of admin isolation are required' : gw.status !== 'active' ? 'Gateway must be active to set as default' : 'Set as primary fallback default'}
                                                 className="px-3 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                                             >
@@ -1195,6 +1243,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                     </div>
                                     <button
                                         onClick={() => openEditModal(gw)}
+                                        disabled={!!testingId || !capabilities.some(spec => spec.code === gw.adapterType)}
                                         className="px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-all shadow-sm"
                                     >
                                         Configure
@@ -1217,7 +1266,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                 Transactions in <span className="font-bold text-amber-700">processing</span>, <span className="font-bold text-sky-700">settlement_pending</span>, or <span className="font-bold text-rose-700">reconciliation_required</span> state.
                             </p>
                         </div>
-                        <span className="px-3 py-1 text-xs font-bold bg-slate-100 text-slate-700 rounded-xl">{reconciliations.length} Total</span>
+                        <span className="px-3 py-1 text-xs font-bold bg-slate-100 text-slate-700 rounded-xl">{queueFailed ? 'Unavailable' : `${reconciliations.length} Total`}</span>
                     </div>
                     <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-900 flex items-start gap-3 text-xs">
                         <ShieldCheck className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
@@ -1229,7 +1278,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                             </div>
                         </div>
                     </div>
-                    {reconciliations.length === 0 ? (
+                    {queueFailed ? <p>Refresh to check the queue.</p> : reconciliations.length === 0 ? (
                         <div className="text-center py-16">
                             <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-3">
                                 <CheckCircle2 className="w-6 h-6" />
@@ -1319,7 +1368,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                 </p>
                             </div>
                             <button
-                                onClick={() => setIsEditModalOpen(false)}
+                                onClick={closeEditor}
                                 aria-label="Close dialog"
                                 className={modalIconButtonClass}
                             >
@@ -1358,7 +1407,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                                 id="gw-code"
                                                 type="text"
                                                 required
-                                                disabled={!!selectedGateway}
+                                                disabled={!!selectedGateway || formAdapterType === 'monnify'}
                                                 value={formCode}
                                                 onChange={e => setFormCode(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
                                                 placeholder="e.g. paystack"
@@ -1406,9 +1455,9 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                                     onChange={e => handleStatusChange(e.target.value as any)}
                                                     className={formSelectClass}
                                                 >
-                                                    <option value="inactive">Inactive — Disabled, not receiving payments</option>
-                                                    <option value="active" disabled={selectedMonnifyActivationBlocked}>Active — Receiving live payments</option>
-                                                    <option value="maintenance">Maintenance — Temporarily suspended</option>
+                                                    <option value="inactive">Inactive</option>
+                                                    <option value="active" disabled={!selectedGateway || selectedMonnifyActivationBlocked}>Active</option>
+                                                    <option value="maintenance" disabled={!selectedGateway && formIsCanonicalMonnify}>Maintenance</option>
                                                 </select>
                                                 <ChevronDown className={`pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${formIconClass}`} />
                                             </div>
@@ -1424,6 +1473,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                                 <Globe className={`pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 ${formIconClass}`} />
                                                 <input
                                                     id="gw-baseurl"
+                                                    readOnly={formIsCanonicalMonnify}
                                                     type="text"
                                                     value={formBaseUrl}
                                                     onChange={e => setFormBaseUrl(e.target.value)}
@@ -1457,7 +1507,14 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                                             name="env"
                                                             value={env}
                                                             checked={formEnvironment === env}
-                                                            onChange={() => setFormEnvironment(env)}
+                                                            disabled={merchantBound}
+                                                            onChange={() => {
+                                                                setFormEnvironment(env);
+                                                                if (formAdapterType === 'monnify') setFormBaseUrl(MONNIFY_API_BASES[env]);
+                                                                setFormCredentials({});
+                                                                setFormStatus('inactive');
+                                                                setFormIsDefault(false);
+                                                            }}
                                                             className={env === 'live' ? 'text-violet-400 focus:ring-violet-400/40' : 'text-slate-500 focus:ring-slate-400/40 dark:text-slate-300'}
                                                         />
                                                         <span className={`text-sm font-bold ${env === 'live' && formEnvironment === 'live' ? 'text-violet-700 dark:text-violet-300' : formEnvironment === env ? 'text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-300'}`}>
@@ -1477,11 +1534,11 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                         {/* Platform Default */}
                                         <div>
                                             <FieldLabel>Platform Default</FieldLabel>
-                                            {formStatus !== 'active' ? (
+                                            {formStatus !== 'active' || (!selectedGateway?.isDefault && (!selectedGateway || fundingEligibility(selectedGateway, methods) !== true)) ? (
                                                 <div className="flex items-start gap-3 px-4 py-3.5 rounded-xl border-2 border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900/40">
                                                     <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
                                                     <p className="text-sm text-slate-500 dark:text-slate-400">
-                                                        Activate this gateway before making it the platform default.
+                                                        Save, activate and confirm routing eligibility before making this the default.
                                                     </p>
                                                 </div>
                                             ) : (
@@ -1548,37 +1605,40 @@ const AdminPaymentGatewaysPage: React.FC = () => {
 
                                 {/* ── SECTION 4: Encrypted Credentials (adapter-specific labels) ── */}
                                 <div>
-                                    <SectionLabel color="bg-emerald-500">Encrypted Credentials</SectionLabel>
+                                    <SectionLabel color="bg-emerald-500">Credentials</SectionLabel>
                                     <div className="rounded-2xl border border-slate-200 overflow-hidden dark:border-slate-800">
                                         {/* Vault header bar */}
                                         <div className="flex items-center justify-between px-5 py-3 bg-slate-100 dark:bg-slate-950/80">
                                             <div className="flex items-center gap-2">
                                                 <KeyRound className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Vault — AES-256-GCM encrypted at rest</span>
+                                                <span className="text-xs font-bold text-body">Save credentials, then test the saved connection</span>
                                             </div>
                                             <div className="flex items-center gap-1 bg-emerald-50 border border-emerald-200 text-emerald-600 text-[10px] font-bold px-2 py-0.5 rounded-full dark:bg-emerald-500/10 dark:border-emerald-400/20 dark:text-emerald-400">
                                                 <ShieldCheck className="w-2.5 h-2.5" />
-                                                Secure
+                                                Write only
                                             </div>
                                         </div>
 
                                         <div className="p-5 space-y-5 bg-slate-50 dark:bg-slate-900/40">
+                                            {merchantBound && <p className="text-xs text-body">
+                                                To change merchant, contract or environment, deactivate Monnify and use Replace Merchant on its card.
+                                                Same-merchant rotation requires inactive status and backend ownership verification against an existing reserved account. Verification changes require fresh approval.
+                                            </p>}
                                             {selectedGateway && (
                                                 <div className="flex items-center gap-2 text-xs text-slate-600 bg-blue-50 border border-blue-200 rounded-xl px-3.5 py-2.5 dark:text-slate-300 dark:bg-blue-500/10 dark:border-blue-400/20">
                                                     <Info className="w-3.5 h-3.5 text-blue-500 shrink-0 dark:text-blue-400" />
-                                                    Leave <strong>Secret Key</strong> or <strong>Webhook Secret</strong> blank to retain the current encrypted value.
+                                                    Leave credentials blank to keep existing values. Enter a new value to replace it. Secret clearing is not supported.
                                                 </div>
                                             )}
 
                                             {/* Render credential fields from adapter registry */}
                                             {(currentSpec?.credentialFields || []).map(field => {
-                                                const isSensitive = field.sensitive;
                                                 const isConfigured = selectedGateway && (
                                                     field.key === 'secretKey' ? selectedGateway.secretKeyConfigured :
                                                     field.key === 'webhookSecret' ? selectedGateway.webhookSecretConfigured :
-                                                    !!(selectedGateway as any)[field.key]
+                                                    selectedGateway.publicKeyConfigured
                                                 );
-                                                const configuredBadge = selectedGateway && isSensitive ? (
+                                                const configuredBadge = selectedGateway ? (
                                                     <span className={`text-[10px] font-bold flex items-center gap-1 ${isConfigured ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'}`}>
                                                         {isConfigured ? <><Check className="w-3 h-3" /> Configured</> : 'Not configured'}
                                                     </span>
@@ -1592,11 +1652,12 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                                         </FieldLabel>
                                                         <input
                                                             id={`cred-${field.key}`}
-                                                            type={field.type}
+                                                            disabled={merchantBound && formStatus === 'active'}
+                                                            type="password" autoComplete="new-password"
                                                             value={formCredentials[field.key] || ''}
                                                             onChange={e => setFormCredentials(prev => ({ ...prev, [field.key]: e.target.value }))}
-                                                            placeholder={selectedGateway && isSensitive && isConfigured
-                                                                ? '•••••• (blank = keep current)'
+                                                            placeholder={selectedGateway && isConfigured
+                                                                ? 'Blank keeps existing value'
                                                                 : field.placeholder}
                                                             className={formMonoInputClass}
                                                         />
@@ -1613,6 +1674,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                                     </FieldLabel>
                                                     <input
                                                         id={`meta-${field.key}`}
+                                                        readOnly={merchantBound && field.key === 'contractCode'}
                                                         type={field.type}
                                                         value={formMetadata[field.key] || ''}
                                                         onChange={e => setFormMetadata(prev => ({ ...prev, [field.key]: e.target.value }))}
@@ -1631,13 +1693,13 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                             <div className="shrink-0 border-t border-slate-200 bg-transparent px-8 py-5 rounded-b-[2rem] flex items-center justify-between gap-4 dark:border-slate-800">
                                 <p className="text-xs text-slate-500 hidden sm:block dark:text-slate-400">
                                     {selectedGateway
-                                        ? 'Credentials stored encrypted · blank secret = retain existing · changes take effect immediately'
-                                        : 'Gateway starts in the selected status above · credentials encrypted before storage'}
+                                        ? 'Blank credentials keep existing values · changes take effect immediately'
+                                        : 'Save, test the connection, then activate separately.'}
                                 </p>
                                 <div className="flex items-center gap-3 ml-auto">
                                     <button
                                         type="button"
-                                        onClick={() => setIsEditModalOpen(false)}
+                                        onClick={closeEditor}
                                         className={modalButtonSecondaryClass}
                                     >
                                         Cancel
@@ -1715,6 +1777,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                         <FieldLabel htmlFor="replacement-api-key">New API Key</FieldLabel>
                                         <input
                                             id="replacement-api-key"
+                                            type="password"
                                             required
                                             value={replacementCredentials.publicKey}
                                             onChange={e => setReplacementCredentials(prev => ({ ...prev, publicKey: e.target.value }))}
@@ -1795,7 +1858,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                     <button type="button" onClick={closeMerchantReplacement} disabled={replacementSaving} className={modalButtonSecondaryClass}>Cancel</button>
                                     <button
                                         type="submit"
-                                        disabled={replacementSaving || !replacementCredentials.confirmed}
+                                        disabled={restricted || replacementSaving || !replacementCredentials.confirmed}
                                         className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
                                         {replacementSaving && <RefreshCw className="w-4 h-4 animate-spin" />}
@@ -1877,7 +1940,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                 )}
                                 <div className="flex flex-col-reverse sm:flex-row justify-end gap-3">
                                     <button type="button" onClick={closeCheckoutTest} disabled={checkoutStarting} className={modalButtonSecondaryClass}>Cancel</button>
-                                    <button type="submit" disabled={checkoutStarting || (checkoutGateway.environment === 'live' && !checkoutLiveConfirmed)} className={modalButtonPrimaryClass}>
+                                    <button type="submit" disabled={restricted || checkoutStarting || (checkoutGateway.environment === 'live' && !checkoutLiveConfirmed)} className={modalButtonPrimaryClass}>
                                         {checkoutStarting && <RefreshCw className="w-4 h-4 animate-spin" />}
                                         Initialize Checkout
                                     </button>
@@ -1985,7 +2048,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                 </p>
                                 <div className="flex flex-col-reverse sm:flex-row justify-end gap-3">
                                     <button type="button" onClick={closeGatewayTestRecovery} disabled={recoverySaving} className={modalButtonSecondaryClass}>Cancel</button>
-                                    <button type="submit" disabled={recoverySaving || !recoveryConfirmed} className={modalButtonPrimaryClass}>
+                                    <button type="submit" disabled={restricted || recoverySaving || !recoveryConfirmed} className={modalButtonPrimaryClass}>
                                         {recoverySaving && <RefreshCw className="w-4 h-4 animate-spin" />}
                                         Recover Paid Gateway Test
                                     </button>
@@ -2057,7 +2120,7 @@ const AdminPaymentGatewaysPage: React.FC = () => {
                                 </p>
                                 <div className="flex flex-col-reverse sm:flex-row justify-end gap-3">
                                     <button type="button" onClick={closeEligibilityReview} disabled={eligibilitySaving} className={modalButtonSecondaryClass}>Cancel</button>
-                                    <button type="submit" disabled={eligibilitySaving || !eligibilityConfirmed} className={modalButtonPrimaryClass}>
+                                    <button type="submit" disabled={restricted || eligibilitySaving || !eligibilityConfirmed} className={modalButtonPrimaryClass}>
                                         {eligibilitySaving && <RefreshCw className="w-4 h-4 animate-spin" />}
                                         Verify Eligibility
                                     </button>

@@ -308,7 +308,7 @@ const PricingStrategyTab: React.FC = () => {
                                     </div>
                                     <div>
                                         <h4 className="text-lg font-black text-slate-900 tracking-tighter capitalize">
-                                            {getTargetName(rule)} <span className="text-indigo-400/50 not-italic text-xs ml-2">Markup</span>
+                                            {getTargetName(rule)} <span className="text-indigo-600 not-italic text-xs ml-2">Markup</span>
                                         </h4>
                                         <div className="flex items-center gap-3 mt-1">
                                             <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest">Rule Priority: {rule.priority}</p>

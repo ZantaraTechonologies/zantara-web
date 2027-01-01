@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { hasAnyRole } from '../../utils/access';
 import { 
     Lock,
     User,
@@ -36,18 +36,15 @@ const AdminLoginPage: React.FC = () => {
         setIsLoading(true);
         setErrorMsg('');
         try {
-            // Mapping for admin login - backend might expect different fields but using authStore login
-            await login({ 
-                email: credentials.username, // Using username as email for simulation
-                password: credentials.password,
-                isAdmin: true 
-            });
-            toast.success('System override successful. Access granted.');
+            await login({ identifier: credentials.username.trim(), password: credentials.password });
+            if (!hasAnyRole(useAuthStore.getState().user, ['admin','superAdmin'])) {
+                navigate('/not-authorized', { replace: true });
+                return;
+            }
             navigate('/admin');
         } catch (err: any) {
             const msg = err?.response?.data?.message || err?.message || 'Invalid credentials. Access denied.';
             setErrorMsg(msg);
-            toast.error(msg);
         } finally {
             setIsLoading(false);
         }
@@ -144,7 +141,6 @@ const AdminLoginPage: React.FC = () => {
                 <Link to="/help" className="hover:text-brand-navy transition-colors">Help</Link>
                 <Link to="/privacy" className="hover:text-brand-navy transition-colors">Privacy</Link>
                 <Link to="/terms" className="hover:text-brand-navy transition-colors">Terms</Link>
-                <Link to="/status" className="hover:text-brand-navy transition-colors">Status</Link>
             </div>
             <p className="mt-3 text-[10px] text-slate-300 font-bold uppercase tracking-[0.2em]">
                 © {new Date().getFullYear()} {settings.SITE_NAME}. All rights reserved.

@@ -6,6 +6,8 @@ import { useWalletStore } from "../../store/wallet/walletStore";
 import { useAuthStore } from "../../store/auth/authStore";
 import { useNavigate } from "react-router-dom";
 import SecurePinModal from "../../components/modals/SecurePinModal";
+import { useFinancialRestriction } from '../../store/financialPolicy';
+import { isFinancialRestriction } from '../../utils/requestErrors';
 import { toast } from "react-hot-toast";
 import { Wifi, Phone, AlertCircle, Info, TriangleAlert } from "lucide-react";
 import { ServiceSkeleton } from "../../components/feedback/Skeletons";
@@ -78,6 +80,7 @@ const UserBuyDataPage: React.FC = () => {
     const [fetchingPlans, setFetchingPlans] = useState(false);
     const [purchasePlan, setPurchasePlan] = useState<any>(null);
     const [activeTab, setActiveTab] = useState<string>("All");
+    const restricted = useFinancialRestriction();
     const [showPinModal, setShowPinModal] = useState(false);
     const [pinError, setPinError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
@@ -247,6 +250,7 @@ const UserBuyDataPage: React.FC = () => {
                 })
             });
         } catch (err: any) {
+            if (isFinancialRestriction(err)) return setShowPinModal(false);
             const isTimeout = err.code === 'ECONNABORTED' || (err.message && err.message.toLowerCase().includes('timeout'));
             if (isTimeout) {
                 setShowPinModal(false);
@@ -452,7 +456,7 @@ const UserBuyDataPage: React.FC = () => {
                                 </p>
                             </div>
 
-                            <SubmitButton loading={loading} disabled={loading || insufficient || fetchingPlans || !planId || !phone || previewLoading || previewError}>
+                            <SubmitButton loading={loading} disabled={restricted || loading || insufficient || fetchingPlans || !planId || !phone || previewLoading || previewError}>
                                 Pay {finalAmount > 0 ? `${currency}${finalAmount.toLocaleString()}` : ''}
                             </SubmitButton>
                         </div>

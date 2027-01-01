@@ -6,6 +6,8 @@ import { useWalletStore } from "../../store/wallet/walletStore";
 import { useAuthStore } from "../../store/auth/authStore";
 import { useNavigate } from "react-router-dom";
 import SecurePinModal from "../../components/modals/SecurePinModal";
+import { useFinancialRestriction } from '../../store/financialPolicy';
+import { isFinancialRestriction } from '../../utils/requestErrors';
 import { toast } from "react-hot-toast";
 import { Lightbulb, Zap, Phone, AlertCircle, Info, UserCheck, TrendingUp } from "lucide-react";
 import apiClient from "../../services/api/apiClient";
@@ -29,6 +31,7 @@ const UserBuyElectricityPage: React.FC = () => {
     const [meterNumber, setMeterNumber] = useState("");
     const [meterType, setMeterType] = useState("prepaid");
     const [amount, setAmount] = useState("");
+    const restricted = useFinancialRestriction();
     const [showPinModal, setShowPinModal] = useState(false);
     const [pinError, setPinError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
@@ -172,6 +175,7 @@ const UserBuyElectricityPage: React.FC = () => {
                 })
             });
         } catch (err: any) {
+            if (isFinancialRestriction(err)) return setShowPinModal(false);
             const isTimeout = err.code === 'ECONNABORTED' || (err.message && err.message.toLowerCase().includes('timeout'));
             if (isTimeout) {
                 setShowPinModal(false);
@@ -370,7 +374,7 @@ const UserBuyElectricityPage: React.FC = () => {
 
                             <button
                                 type="submit"
-                                disabled={loading || insufficient || !selectedIdentity || !meterNumber || !amount || !customerName || previewLoading || previewError}
+                                disabled={restricted || loading || insufficient || !selectedIdentity || !meterNumber || !amount || !customerName || previewLoading || previewError}
                                 className={`w-full py-5 rounded-2xl font-black text-sm uppercase tracking-[0.1em] transition-all duration-300 shadow-xl ${
                                     loading || insufficient || !selectedIdentity || !meterNumber || !amount || !customerName || previewLoading || previewError
                                         ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'

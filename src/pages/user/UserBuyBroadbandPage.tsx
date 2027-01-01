@@ -5,6 +5,8 @@ import { toast } from "react-hot-toast";
 import PurchaseLayout from "../../layouts/user/PurchaseLayout";
 import { Input, Row, SubmitButton } from "../../components/buy/Buy";
 import SecurePinModal from "../../components/modals/SecurePinModal";
+import { useFinancialRestriction } from '../../store/financialPolicy';
+import { isFinancialRestriction } from '../../utils/requestErrors';
 import apiClient from "../../services/api/apiClient";
 import { useWalletStore } from "../../store/wallet/walletStore";
 import { useAuthStore } from "../../store/auth/authStore";
@@ -287,6 +289,7 @@ const UserBuyBroadbandPage: React.FC = () => {
     const [verification, setVerification] = useState<StoredVerification | null>(null);
     const [verificationLoading, setVerificationLoading] = useState(false);
     const [verificationError, setVerificationError] = useState<string | null>(null);
+    const restricted = useFinancialRestriction();
     const [showPinModal, setShowPinModal] = useState(false);
     const [pinError, setPinError] = useState<string | null>(null);
     const [purchasing, setPurchasing] = useState(false);
@@ -756,6 +759,7 @@ const UserBuyBroadbandPage: React.FC = () => {
             navigateToStatus(result.status, result.message, result.reference);
         } catch (error: any) {
             if (!mountedRef.current) return;
+            if (isFinancialRestriction(error)) return setShowPinModal(false);
             const isTimeout = error.code === "ECONNABORTED" || error.message?.toLowerCase().includes("timeout");
             const responseCode = error.response?.data?.error || error.response?.data?.code;
             const responseStatus = Number(error.response?.status);
@@ -1117,7 +1121,7 @@ const UserBuyBroadbandPage: React.FC = () => {
                             <div className="[&>button]:w-full">
                                 <SubmitButton
                                     loading={verificationLoading}
-                                    disabled={!canContinue || purchasing || identitiesLoading || plansLoading}
+                                    disabled={restricted || !canContinue || purchasing || identitiesLoading || plansLoading}
                                 >
                                     Continue
                                 </SubmitButton>

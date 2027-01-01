@@ -28,16 +28,12 @@ export default function AdminTransactionDetailPage() {
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
     const [txn, setTxn] = useState<any>(null);
-    const [verifying, setVerifying] = useState(false);
 
     const fetchData = async () => {
         setLoading(true);
         try {
-            const { data } = await API.get(`/transaction-logs/admin/transactions/all`, {
-                params: { search: id } // Using search to find by ID if specific endpoint isn't ready
-            });
-            const record = data.data.transactions?.find((t: any) => t._id === id);
-            if (!record) throw new Error("Transaction not found");
+            const { data: record } = await API.get(`/admin/transactions/${id}`);
+            if (!record || record._id !== id) throw new Error("Transaction not found");
             setTxn(record);
         } catch (err: any) {
             toast.error(err.message || "Failed to load audit entry");
@@ -52,21 +48,7 @@ export default function AdminTransactionDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [id]);
 
-    const handleRecheck = async () => {
-        setVerifying(true);
-        try {
-            const ref = txn.transactionId || txn.refId || txn.reference;
-            await API.post("/services/transaction/status", { refId: ref });
-            toast.success("State synchronized with provider");
-            fetchData();
-        } catch (err) {
-            toast.error("Recheck rejected by gateway");
-        } finally {
-            setVerifying(false);
-        }
-    };
-
-    if (loading) return (
+    if (loading || !txn) return (
         <div className="h-[60vh] flex items-center justify-center">
             <RefreshCw className="w-8 h-8 text-emerald-500 animate-spin" />
         </div>
@@ -129,11 +111,11 @@ export default function AdminTransactionDetailPage() {
 
                     <div className="flex items-center gap-4">
                         <button 
-                            onClick={handleRecheck}
-                            disabled={verifying}
+                            onClick={fetchData}
+                            title="Refresh stored transaction"
                             className="bg-white/10 hover:bg-white/20 text-white p-6 rounded-3xl transition-all active:scale-95 group disabled:opacity-30"
                         >
-                            <RefreshCw size={24} className={verifying ? "animate-spin" : "group-hover:rotate-180 transition-transform duration-500"} />
+                            <RefreshCw size={24} className="group-hover:rotate-180 transition-transform duration-500" />
                         </button>
                         <button 
                             onClick={() => window.print()}
@@ -288,7 +270,7 @@ export default function AdminTransactionDetailPage() {
                         
                         <div className="space-y-2">
                             <div className="flex items-center justify-between p-3 bg-slate-950 rounded-2xl text-white">
-                                <span className="text-[10px] font-bold uppercase tracking-widest opacity-60">User Paid</span>
+                                <span className="text-xs font-bold uppercase tracking-widest">User Paid</span>
                                 <span className="text-sm font-black">₦{(txn.amount || 0).toLocaleString()}</span>
                             </div>
 
@@ -325,8 +307,8 @@ export default function AdminTransactionDetailPage() {
 
                             <div className="flex items-center justify-between p-4 bg-emerald-500 rounded-2xl text-slate-950 shadow-lg shadow-emerald-500/10">
                                 <div className="flex flex-col">
-                                    <span className="text-[10px] font-black uppercase tracking-widest opacity-70">Platform Net Profit</span>
-                                    <span className="text-[8px] font-bold uppercase tracking-tighter opacity-50">Net Profit After Commission</span>
+                                    <span className="text-xs font-black uppercase tracking-widest">Platform Net Profit</span>
+                                    <span className="text-[10px] font-bold uppercase tracking-tighter">Net Profit After Commission</span>
                                 </div>
                                 <span className="text-lg font-black tracking-tighter">₦{(txn.netProfitAfterCommission ?? txn.profit ?? 0).toLocaleString()}</span>
                             </div>
@@ -351,7 +333,7 @@ export default function AdminTransactionDetailPage() {
                         </h4>
                         <div className="bg-white/5 rounded-2xl p-4 border border-white/10 max-h-[300px] overflow-y-auto custom-scrollbar">
                             <pre className="text-[10px] font-mono text-emerald-400 whitespace-pre-wrap leading-tight">
-                                {JSON.stringify(txn, null, 2)}
+                                {JSON.stringify({ id: txn._id, reference: txn.refId || txn.reference, status: txn.status, type: txn.type, amount: txn.amount, updatedAt: txn.updatedAt }, null, 2)}
                             </pre>
                         </div>
                         <p className="text-[9px] text-slate-500 mt-4 font-medium uppercase tracking-[0.2em] text-center">Protocol Level View</p>

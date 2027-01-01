@@ -32,6 +32,8 @@ import {
 } from "lucide-react";
 import Navbar from "../../components/navigation/Navbar";
 import { useAdminAuth } from "../../hooks/useAdminAuth";
+import { useSystemStatus } from '../../hooks/admin/useSystemStatus';
+import { FinancialNotice } from '../../components/feedback/FinancialNotice';
 import { hasAnyRole } from "../../utils/access";
 import { useAuthStore } from "../../store/auth/authStore";
 
@@ -44,6 +46,7 @@ export default function AdminLayout() {
     const { admin } = useAdminAuth();
     const logout = useAuthStore((state) => state.logout);
     const isSuperAdmin = hasAnyRole(admin, ['superAdmin']);
+    useSystemStatus(isSuperAdmin);
 
     const handleLogout = async () => {
         await logout();
@@ -100,7 +103,7 @@ export default function AdminLayout() {
                         <div className="bg-brand-mint/60 rounded-xl p-4 mb-5 border border-brand-emerald/20">
                             <div className="text-[10px] font-bold text-brand-emerald uppercase tracking-[0.3em] mb-2">Institutional</div>
                             <div className="text-brand-navy font-bold truncate text-sm">{settings.SITE_NAME} Admin</div>
-                            <div className="text-slate-400 text-[11px] font-medium truncate mt-1">Operator: ROOT</div>
+                            <div className="text-muted text-[11px] font-medium truncate mt-1">{isSuperAdmin ? 'Super Administrator' : 'Administrator'}</div>
                         </div>
 
                         <nav className="space-y-2">
@@ -152,6 +155,7 @@ export default function AdminLayout() {
                 {/* Main Content Area */}
                 <main className="flex-1 min-w-0 overflow-y-auto bg-slate-50 custom-scrollbar relative">
                     <div className="max-w-7xl mx-auto p-5 md:p-6 pb-12">
+                        <FinancialNotice />
                         <Outlet />
                     </div>
                 </main>

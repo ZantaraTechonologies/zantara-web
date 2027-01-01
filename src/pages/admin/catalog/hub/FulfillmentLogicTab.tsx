@@ -472,7 +472,7 @@ const FulfillmentLogicTab: React.FC = () => {
                                                     </td>
                                                 </tr>
                                             ) : paginatedOffers.map((offer) => (
-                                                <tr key={offer._id} className={`group hover:bg-slate-50/60 transition-colors ${!offer.status && 'opacity-50'}`}>
+                                                <tr key={offer._id} className={`group hover:bg-slate-50/60 transition-colors ${!offer.status ? 'bg-slate-100' : ''}`}>
                                                     {/* Variant */}
                                                     <td className="px-4 py-3">
                                                         <p className="text-sm font-black text-slate-900 tracking-tight">{offer.serviceId?.name || 'Unknown Plan'}</p>

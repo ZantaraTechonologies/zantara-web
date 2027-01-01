@@ -66,7 +66,7 @@ const CatalogMaintenanceTools: React.FC<CatalogMaintenanceToolsProps> = ({ onSyn
 
             <div className="pt-4 border-t border-slate-100 flex items-center gap-2">
                 <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-[9px] font-black text-slate-600 uppercase tracking-widest">Global Sync Status: Operational</span>
+                <span className="text-[9px] font-black text-slate-600 uppercase tracking-widest">Catalog maintenance</span>
             </div>
         </div>
     );

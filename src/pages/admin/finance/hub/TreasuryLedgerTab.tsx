@@ -29,7 +29,10 @@ interface Props {
     customDates: { start: string; end: string };
 }
 
+import { useFinancialRestriction } from '../../../../store/financialPolicy';
+
 const TreasuryLedgerTab: React.FC<Props> = ({ period, customDates }) => {
+    const restricted = useFinancialRestriction();
     const [loading, setLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [showModal, setShowModal] = useState(false);
@@ -139,7 +142,8 @@ const TreasuryLedgerTab: React.FC<Props> = ({ period, customDates }) => {
                 fetchData();
             }
         } catch (err: any) {
-            toast.error(err.message || 'Failed to commit expense node');
+            if (useFinancialRestriction.getState()) setShowModal(false);
+            else toast.error(err.message || 'Expense not confirmed. Check the ledger before retrying.');
         } finally {
             setIsSubmitting(false);
         }
@@ -217,7 +221,7 @@ const TreasuryLedgerTab: React.FC<Props> = ({ period, customDates }) => {
                     ))}
                 </div>
                 <div className="flex-1 relative w-full"><Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" size={16} /><input type="text" placeholder="Scan ledger..." className="w-full h-14 bg-surface border border-slate-200 rounded-2xl pl-12 pr-6 text-sm text-slate-900 outline-none focus:border-slate-300 transition-all" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
-                <button onClick={() => setShowModal(true)} className="px-5 py-3 bg-rose-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-rose-500 transition-all flex items-center gap-2 shadow-xl shadow-rose-600/20 active:scale-95"><Plus size={16} /> Log Expense</button>
+                <button disabled={restricted} onClick={() => setShowModal(true)} className="px-5 py-3 bg-rose-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-rose-500 transition-all flex items-center gap-2 shadow-xl shadow-rose-600/20 active:scale-95"><Plus size={16} /> Log Expense</button>
             </div>
 
             {/* Master Table */}
@@ -263,7 +267,7 @@ const TreasuryLedgerTab: React.FC<Props> = ({ period, customDates }) => {
                             </div>
                             <div className="space-y-3"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Expenditure Title</label><input type="text" placeholder="e.g. Server Maintenance" className="w-full h-14 px-6 rounded-2xl bg-surface border border-slate-200 outline-none text-sm font-black text-slate-900" value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})} required /></div>
                             <div className="space-y-3"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Recipient / Vendor</label><input type="text" placeholder="Who was paid?" className="w-full h-14 px-6 rounded-2xl bg-surface border border-slate-200 outline-none text-sm font-black text-slate-900" value={formData.vendor} onChange={(e) => setFormData({...formData, vendor: e.target.value})} /></div>
-                            <button type="submit" disabled={isSubmitting} className="w-full h-16 bg-slate-950 text-white rounded-2xl font-black text-[10px] uppercase tracking-[0.2em] hover:bg-rose-500 hover:text-white transition-all flex items-center justify-center gap-3 shadow-2xl active:scale-[0.98]">{isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <>Commit Outflow Journal <Receipt size={18} /></>}</button>
+                            <button type="submit" disabled={restricted || isSubmitting} className="w-full h-16 bg-slate-950 text-white rounded-2xl font-black text-[10px] uppercase tracking-[0.2em] hover:bg-rose-500 hover:text-white transition-all flex items-center justify-center gap-3 shadow-2xl active:scale-[0.98]">{isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <>Commit Outflow Journal <Receipt size={18} /></>}</button>
                         </form>
                     </div>
                 </div>

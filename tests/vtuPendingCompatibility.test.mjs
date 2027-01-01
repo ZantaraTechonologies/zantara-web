@@ -278,8 +278,8 @@ async function loadAdminHarness() {
                     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
                 }
                 export async function requery() {
-                    const button = document.querySelector('[title="Trace Transaction"]');
-                    if (!button) throw new Error('Trace Transaction button not found');
+                    const button = document.querySelector('[title="Refresh transaction list"]');
+                    if (!button) throw new Error('Transaction refresh button not found');
                     await act(async () => { button.click(); });
                     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
                 }
@@ -625,7 +625,8 @@ test('confirmed backend failure remains a rejected purchase with its safe messag
     await assert.rejects(serviceHarness.purchase('buyData', {}), (error) => error === failure);
 });
 
-test('admin transaction requery sends refId', async () => {
+test('admin refresh reloads stored records without invoking the customer-only provider requery', async () => {
+    const reads = [];
     const posts = [];
     const transaction = {
         _id: 'txn-1',
@@ -636,12 +637,14 @@ test('admin transaction requery sends refId', async () => {
         reference: 'REF-ADMIN',
     };
     globalThis.__adminRequery = {
-        get: async () => ({ data: { data: { transactions: [transaction], pagination: { total: 1 } } } }),
+        get: async url => { reads.push(url); return { data: { data: { transactions: [transaction], pagination: { total: 1 } } } }; },
         post: async (url, body) => { posts.push({ url, body }); },
     };
 
     await adminHarness.mount();
+    const before = reads.length;
     await adminHarness.requery();
 
-    assert.deepEqual(posts, [{ url: '/services/transaction/status', body: { refId: 'REF-ADMIN' } }]);
+    assert.deepEqual(reads.slice(before), ['/transaction-logs/admin/transactions/all']);
+    assert.deepEqual(posts, []);
 });

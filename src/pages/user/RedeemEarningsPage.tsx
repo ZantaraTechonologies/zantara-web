@@ -6,7 +6,10 @@ import { Wallet, ArrowRight, ShieldCheck, Info, CheckCircle2 } from 'lucide-reac
 import { Link, useNavigate } from 'react-router-dom';
 import SecurePinModal from '../../components/modals/SecurePinModal';
 
+import { useFinancialRestriction } from '../../store/financialPolicy';
+
 const RedeemEarningsPage: React.FC = () => {
+    const restricted = useFinancialRestriction();
     const navigate = useNavigate();
     const { data: stats } = useReferralData();
     const { mutate: redeem, isPending } = useRedeemEarnings();
@@ -124,7 +127,7 @@ const RedeemEarningsPage: React.FC = () => {
                         </div>
                     </div>
 
-                    <div className="pt-4 border-t border-emerald-100/30 flex items-center gap-3 text-emerald-700/60">
+                    <div className="pt-4 border-t border-emerald-100/30 flex items-center gap-3 text-success">
                         <ShieldCheck size={16} />
                         <span className="text-[10px] font-bold uppercase tracking-widest leading-none">Instant Network Transfer Protocol Enabled</span>
                     </div>
@@ -132,7 +135,7 @@ const RedeemEarningsPage: React.FC = () => {
 
                 <button
                     onClick={handleRedeemClick}
-                    disabled={!isAmountValid || isPending}
+                    disabled={restricted || !isAmountValid || isPending}
                     className={`w-full py-4 rounded-2xl font-bold text-sm transition-all active:scale-95 flex items-center justify-center gap-2 ${isAmountValid && !isPending
                         ? 'bg-brand-emerald text-white shadow-btn'
                         : 'bg-slate-100 text-slate-400 cursor-not-allowed'

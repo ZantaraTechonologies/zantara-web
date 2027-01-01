@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as userService from '../../services/user/userService';
-import { toast } from 'react-toastify';
+import { toast } from 'react-hot-toast';
 import { Lock, ArrowLeft, Save, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { Input, Row, SubmitButton } from '../../components/buy/Buy';
 

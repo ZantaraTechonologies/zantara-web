@@ -227,7 +227,7 @@ const UserProfilePage: React.FC = () => {
             <div className="bg-red-50/50 border border-red-100 rounded-2xl p-4 flex items-center justify-between">
                 <div className="space-y-1">
                     <h4 className="font-bold text-red-900">Deactivate Account</h4>
-                    <p className="text-xs text-red-700/70 font-medium whitespace-nowrap">Temporarily disable your access to Zantara</p>
+                    <p className="text-xs text-danger font-medium">Temporarily disable your access to Zantara</p>
                 </div>
                 <button className="text-xs font-black uppercase tracking-widest text-red-600 hover:text-red-700 transition-colors px-4 py-2 border border-red-200 rounded-lg hover:bg-red-100/50">
                     Deactivate

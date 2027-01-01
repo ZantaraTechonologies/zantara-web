@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth/authStore';
 import * as userService from '../../services/user/userService';
-import { toast } from 'react-toastify';
+import { toast } from 'react-hot-toast';
 import { User, Mail, Phone, ArrowLeft, Save, AlertCircle } from 'lucide-react';
 import { Input, Row, SubmitButton } from '../../components/buy/Buy';
 

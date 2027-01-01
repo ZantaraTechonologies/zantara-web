@@ -11,7 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import * as adminService from '../../../../services/admin/adminService';
 import { ListSkeleton } from '../../../../components/feedback/Skeletons';
 import { useWalletStore } from '../../../../store/wallet/walletStore';
-import { toast } from 'react-toastify';
+import { toast } from 'react-hot-toast';
 
 const UserDirectoryTab: React.FC = () => {
     const navigate = useNavigate();
@@ -125,7 +125,7 @@ const UserDirectoryTab: React.FC = () => {
                                         <div className="space-y-1.5">
                                             <div className="flex items-center gap-2">
                                                 <Shield size={12} className={user.kycVerified ? 'text-emerald-500' : 'text-slate-400'} />
-                                                <span className={`text-[10px] font-black uppercase tracking-widest ${user.kycVerified ? 'text-emerald-500/80' : 'text-slate-400'}`}>
+                                                <span className={`text-[10px] font-black uppercase tracking-widest ${user.kycVerified ? 'text-success' : 'text-muted'}`}>
                                                     {user.kycVerified ? 'Verified' : 'Unverified'}
                                                 </span>
                                             </div>
@@ -140,12 +140,11 @@ const UserDirectoryTab: React.FC = () => {
                                     </td>
                                     <td className="px-4 py-3">
                                         <span className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border ${
-                                            user.isBlocked 
+                                            user.status === false
                                             ? 'bg-red-500/10 text-red-500 border-red-500/20' 
                                             : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
                                         }`}>
-                                            <div className={`w-1.5 h-1.5 rounded-full ${user.isBlocked ? 'bg-red-500' : 'bg-emerald-500'}`}></div>
-                                            {user.isBlocked ? 'Blocked' : 'Active'}
+                                            {user.status === false ? 'Disabled' : user.status === true ? 'Active' : 'Unknown'}
                                         </span>
                                     </td>
                                     <td className="px-4 py-3 text-right">

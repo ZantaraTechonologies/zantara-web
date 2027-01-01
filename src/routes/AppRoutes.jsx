@@ -65,7 +65,6 @@ const InvestmentWithdrawPage = lazy(() => import('../pages/user/InvestmentWithdr
 const AdminLayout = lazy(() => import('../layouts/admin/AdminLayout'));
 const AdminLoginPage = lazy(() => import('../pages/admin/AdminLoginPage'));
 const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage'));
-const AdminRegister = lazy(() => import('../pages/admin/AdminRegister'));
 const AdminPinSetupPage = lazy(() => import('../pages/admin/AdminPinSetupPage'));
 const StatusPage = lazy(() => import('../pages/admin/StatusPage').then(m => ({ default: m.StatusPage })));
 const TransactionsPage = lazy(() => import('../pages/admin/TransactionsPage'));
@@ -157,7 +156,6 @@ export default function AppRoutes() {
                         
                         {/* Admin Auth */}
                         <Route path="/admin/login" element={<AdminLoginPage />} />
-                        <Route path="/admin/register" element={<AdminRegister />} />
 
                         {/* ---------- User (App) Protected Routes ---------- */}
                         <Route
@@ -248,11 +246,12 @@ export default function AppRoutes() {
                                 <Route path="support" element={<AdminSupportTicketsPage />} />
                                 <Route path="support/:id" element={<AdminSupportTicketDetailPage />} />
                                 <Route path="notifications" element={<AdminNotificationsControlPage />} />
-                                <Route path="status" element={<StatusPage />} />
                                 <Route path="profile" element={<AdminProfilePage />} />
                                 
                                 {/* Business & Finance — SuperAdmin Only */}
                                 <Route element={<RequireAccess anyRole={["superAdmin"]} />}>
+                                    <Route path="status" element={<StatusPage />} />
+                                    <Route path="register" element={<Navigate to="/admin/personnel/hub" replace />} />
                                     <Route path="business">
                                         <Route path="intelligence" element={<AdminFinancialHubPage />} />
                                         <Route path="overview" element={<Navigate to="intelligence" state={{ consolidated: true }} replace />} />

@@ -47,6 +47,30 @@
 
 @layer base {
     :root {
+        color-scheme: light;
+        --muted: 69 83 105;
+        --control: 99 115 137;
+        --focus: 8 102 74;
+        --success: 6 96 66;
+        --success-surface: 219 249 237;
+        --success-solid: 9 119 80;
+        --success-strong: 6 94 68;
+        --danger: 160 24 48;
+        --danger-surface: 255 233 236;
+        --danger-solid: 190 33 58;
+        --danger-strong: 157 23 47;
+        --warning: 128 62 7;
+        --warning-surface: 255 244 212;
+        --warning-solid: 155 73 8;
+        --warning-strong: 128 62 7;
+        --info: 23 70 164;
+        --info-surface: 230 242 255;
+        --info-solid: 29 78 194;
+        --info-strong: 23 62 157;
+        --accent: 77 49 168;
+        --accent-surface: 239 235 255;
+        --accent-solid: 89 62 190;
+        --accent-strong: 69 45 152;
         --surface: 255 255 255;
         --brand-mint: 234 251 244;
         --text-brand-navy: 11 31 77;
@@ -62,11 +86,11 @@
         --bg-slate-800: 30 41 59;
         --bg-slate-900: 15 23 42;
 
-        --text-slate-100: 241 245 249;
-        --text-slate-200: 226 232 240;
-        --text-slate-300: 203 213 225;
-        --text-slate-400: 148 163 184;
-        --text-slate-500: 100 116 139;
+        --text-slate-100: var(--muted);
+        --text-slate-200: var(--muted);
+        --text-slate-300: var(--muted);
+        --text-slate-400: var(--muted);
+        --text-slate-500: var(--muted);
         --text-slate-600: 71 85 105;
         --text-slate-700: 51 65 85;
         --text-slate-800: 30 41 59;
@@ -85,6 +109,19 @@
 
     .dark {
         color-scheme: dark;
+        --muted: 184 198 222;
+        --control: 133 152 184;
+        --focus: 102 225 176;
+        --success: 122 237 190;
+        --success-surface: 13 59 50;
+        --danger: 255 173 186;
+        --danger-surface: 69 27 43;
+        --warning: 255 216 132;
+        --warning-surface: 64 43 21;
+        --info: 154 209 255;
+        --info-surface: 20 46 81;
+        --accent: 206 194 255;
+        --accent-surface: 47 39 84;
 
         --surface: 19 28 49;
         --brand-mint: 12 42 26;
@@ -104,8 +141,8 @@
         --text-slate-100: 226 232 240;
         --text-slate-200: 200 210 229;
         --text-slate-300: 169 182 206;
-        --text-slate-400: 147 161 189;
-        --text-slate-500: 166 179 204;
+        --text-slate-400: var(--muted);
+        --text-slate-500: var(--muted);
         --text-slate-600: 192 203 222;
         --text-slate-700: 211 219 233;
         --text-slate-800: 226 231 242;
@@ -129,13 +166,54 @@
     }
 
     body {
-        @apply bg-surface text-gray-600 antialiased;
+        @apply bg-surface text-body antialiased;
         font-family: 'Poppins', sans-serif;
     }
 
     h1, h2, h3, h4, h5, h6 {
-        @apply text-brand-navy;
+        @apply text-heading;
     }
+
+    input, select, textarea, option {
+        @apply bg-surface text-body;
+        accent-color: rgb(var(--focus));
+    }
+    input::placeholder, textarea::placeholder {
+        color: rgb(var(--muted));
+        opacity: 1;
+    }
+}
+
+/* Fixed inverse panels keep their own ink, even with a light page theme. */
+:where(.bg-brand-navy, .bg-slate-950, .bg-slate-900, .from-slate-800, .from-brand-navy) {
+    --muted: 191 204 226;
+    --text-slate-400: var(--muted);
+    --text-slate-500: var(--muted);
+    --text-brand-navy: 240 247 255;
+    --success: 102 225 176;
+    --info: 154 209 255;
+    --focus: 102 225 176;
+}
+
+/* Some older admin buttons pair a solid fill with theme-dependent slate ink. */
+:is(.bg-emerald-500, .bg-brand-emerald, .bg-amber-500, .bg-indigo-500, .bg-rose-500, .bg-red-500, .bg-blue-500):is(.text-slate-950,.text-slate-900),
+.hover\:bg-emerald-500.hover\:text-slate-950:hover {
+    color: white;
+}
+:is(input:not([type=checkbox],[type=radio],[type=hidden],[type=range]),textarea,select):not(.border-0,.bg-transparent):not(:focus) {
+    border-color: rgb(var(--control));
+}
+:is(input,textarea,select).border-0:not(:focus) { outline: 1px solid rgb(var(--control)); }
+:is(a,button,input,textarea,select,summary,[tabindex],[contenteditable]):focus-visible {
+    outline: 3px solid rgb(var(--focus));
+    outline-offset: 3px;
+}
+:is(button,input,textarea,select):disabled:not([hidden]) {
+    opacity: 1;
+    cursor: not-allowed;
+    color: rgb(var(--muted));
+    background-color: rgb(var(--bg-slate-100));
+    box-shadow: inset 0 0 0 1px rgb(var(--control));
 }
 
 /* ---------------------------------------------------------------------------
@@ -152,9 +230,9 @@
     --lc-surface: #ffffff;
     --lc-text: #334155;
     --lc-heading: #0B1F4D;
-    --lc-muted: #64748b;
+    --lc-muted: #475569;
     --lc-link: #0f766e;
-    --lc-link-hover: #0d9488;
+    --lc-link-hover: #115e59;
     --lc-border: #cbd5e1;
     --lc-blockquote: #64748b;
     --lc-blockquote-border: #18C37E;

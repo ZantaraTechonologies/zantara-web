@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import * as adminService from '../../services/admin/adminService';
 import { CardSkeleton } from '../../components/feedback/Skeletons';
-import { toast } from 'react-toastify';
+import { toast } from 'react-hot-toast';
 
 const AdminKycDetailPage: React.FC = () => {
     const { id } = useParams<{ id: string }>();
@@ -23,6 +23,22 @@ const AdminKycDetailPage: React.FC = () => {
     const [processing, setProcessing] = useState(false);
     const [rejectionReason, setRejectionReason] = useState('');
     const [showRejectModal, setShowRejectModal] = useState(false);
+    const [downloading, setDownloading] = useState(false);
+    const downloadDocument = async () => {
+        if (downloading || !id || id !== kyc?._id) return;
+        setDownloading(true);
+        try {
+            const href = await adminService.fetchKycDocument(id);
+            // Short-lived signed attachment. Do not store it in a record or render a reusable link.
+            const link = document.createElement('a');
+            link.href = href;
+            link.rel = 'noopener noreferrer';
+            link.referrerPolicy = 'no-referrer';
+            link.click();
+        } catch {
+            toast.error('Secure document unavailable. Check access or migration status.');
+        } finally { setDownloading(false); }
+    };
 
     useEffect(() => {
         if (id) loadKyc(id);
@@ -32,6 +48,7 @@ const AdminKycDetailPage: React.FC = () => {
         setLoading(true);
         try {
             const response = await adminService.fetchKycDetail(kycId);
+            if (response?.success !== true || response.data?._id !== kycId) throw new Error();
             setKyc(response.data);
         } catch (err) {
             toast.error("KYC request not found");
@@ -47,7 +64,8 @@ const AdminKycDetailPage: React.FC = () => {
 
         setProcessing(true);
         try {
-            await adminService.approveKyc(kyc._id, "Approved by admin");
+            const response = await adminService.approveKyc(kyc._id, "Approved by admin");
+            if (response?.success !== true) throw new Error();
             toast.success("KYC Approved Successfully");
             navigate('/admin/personnel/hub', { state: { activeTab: 'verification' } });
         } catch (err: any) {
@@ -62,7 +80,8 @@ const AdminKycDetailPage: React.FC = () => {
 
         setProcessing(true);
         try {
-            await adminService.rejectKyc(kyc._id, rejectionReason);
+            const response = await adminService.rejectKyc(kyc._id, rejectionReason);
+            if (response?.success !== true) throw new Error();
             toast.success("KYC Rejected");
             navigate('/admin/personnel/hub', { state: { activeTab: 'verification' } });
         } catch (err: any) {
@@ -74,6 +93,7 @@ const AdminKycDetailPage: React.FC = () => {
     };
 
     if (loading) return <div className="p-12"><CardSkeleton /></div>;
+    if (!kyc || kyc._id !== id) return <p role="alert">KYC record unavailable.</p>;
 
     return (
         <div className="space-y-5 animate-in fade-in duration-500 max-w-6xl mx-auto pb-20">
@@ -102,31 +122,12 @@ const AdminKycDetailPage: React.FC = () => {
                 {/* Left Side: Document View */}
                 <div className="lg:col-span-7 space-y-4">
                     <div className="bg-surface border border-slate-100 rounded-3xl overflow-hidden shadow-sm group relative">
-                        {kyc.documentImage ? (
-                            <>
-                                <div className="absolute top-6 right-6 z-10 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <a 
-                                        href={kyc.documentImage} 
-                                        target="_blank" 
-                                        rel="noreferrer"
-                                        className="p-3 bg-surface text-slate-950 rounded-2xl shadow-sm flex items-center gap-2 text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-transform"
-                                    >
-                                        <ExternalLink size={14} />
-                                        View Full Image
-                                    </a>
-                                </div>
-                                <img 
-                                    src={kyc.documentImage} 
-                                    alt="KYC Document" 
-                                    className="w-full h-auto min-h-[400px] object-contain bg-black/40"
-                                />
-                            </>
-                        ) : (
-                            <div className="w-full min-h-[400px] flex flex-col items-center justify-center space-y-4 bg-slate-950/20">
-                                <FileText size={64} className="text-slate-800" />
-                                <p className="text-[10px] font-black text-slate-600 uppercase tracking-[0.2em]">No Document Image Uploaded</p>
-                            </div>
-                        )}
+                        <div className="w-full min-h-[300px] flex flex-col items-center justify-center space-y-4 bg-slate-50">
+                            <FileText size={64} className="text-heading" />
+                            <button disabled={downloading} onClick={downloadDocument} className="p-3 bg-brand-emerald text-white rounded-xl font-bold">
+                                {downloading ? 'Requesting access…' : 'Download protected document'}
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -172,7 +173,7 @@ const AdminKycDetailPage: React.FC = () => {
                                     </div>
                                     <div className="space-y-1">
                                         <p className="text-[9px] text-slate-500 font-black uppercase tracking-widest">Document Number</p>
-                                        <p className="text-sm font-mono text-slate-500 tracking-wider">{kyc.documentNumber}</p>
+                                        <p className="text-sm font-mono text-muted tracking-wider">{kyc.documentNumberLast4 ? `••••${kyc.documentNumberLast4}` : 'Unavailable'}</p>
                                     </div>
                                     {kyc.address && (
                                         <div className="space-y-1 pt-2 border-t border-slate-100">

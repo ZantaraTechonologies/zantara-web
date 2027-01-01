@@ -1,4 +1,5 @@
 import React from 'react';
+import { FinancialNotice } from '../../components/feedback/FinancialNotice';
 import { Outlet, NavLink, Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth/authStore';
 import {
@@ -93,6 +94,7 @@ export default function DashboardLayout() {
                 {/* Main Content Area */}
                 <main className="flex-1 min-w-0 overflow-y-auto bg-slate-50 custom-scrollbar relative">
                     <div className="max-w-7xl mx-auto p-5 md:p-6 pb-12">
+                        <FinancialNotice />
                         <Outlet />
                     </div>
                 </main>

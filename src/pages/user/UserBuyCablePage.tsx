@@ -6,6 +6,8 @@ import { useWalletStore } from "../../store/wallet/walletStore";
 import { useAuthStore } from "../../store/auth/authStore";
 import { useNavigate } from "react-router-dom";
 import SecurePinModal from "../../components/modals/SecurePinModal";
+import { useFinancialRestriction } from '../../store/financialPolicy';
+import { isFinancialRestriction } from '../../utils/requestErrors';
 import { toast } from "react-hot-toast";
 import { Monitor, Tv, Phone, AlertCircle, Info, Search, UserCheck, TrendingUp } from "lucide-react";
 import { ServiceSkeleton } from "../../components/feedback/Skeletons";
@@ -29,6 +31,7 @@ const UserBuyCablePage: React.FC = () => {
     const [planId, setPlanId] = useState("");
     const [fetchingPlans, setFetchingPlans] = useState(false);
     const [purchasePlan, setPurchasePlan] = useState<any>(null);
+    const restricted = useFinancialRestriction();
     const [showPinModal, setShowPinModal] = useState(false);
     const [pinError, setPinError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
@@ -194,6 +197,7 @@ const UserBuyCablePage: React.FC = () => {
                 })
             });
         } catch (err: any) {
+            if (isFinancialRestriction(err)) return setShowPinModal(false);
             const isTimeout = err.code === 'ECONNABORTED' || (err.message && err.message.toLowerCase().includes('timeout'));
             if (isTimeout) {
                 setShowPinModal(false);
@@ -362,7 +366,7 @@ const UserBuyCablePage: React.FC = () => {
                                 </p>
                             </div>
 
-                            <SubmitButton loading={loading} disabled={loading || insufficient || fetchingPlans || !planId || !smartcard || !customerName || previewLoading || previewError}>
+                            <SubmitButton loading={loading} disabled={restricted || loading || insufficient || fetchingPlans || !planId || !smartcard || !customerName || previewLoading || previewError}>
                                 Activate Subscription
                             </SubmitButton>
                         </div>

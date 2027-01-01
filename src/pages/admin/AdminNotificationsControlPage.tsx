@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import * as adminNotificationService from '../../services/admin/adminNotificationService';
 import { CardSkeleton, ListSkeleton } from '../../components/feedback/Skeletons';
-import { toast } from 'react-toastify';
+import { toast } from 'react-hot-toast';
 
 const AdminNotificationsControlPage: React.FC = () => {
     const [notifications, setNotifications] = useState<any[]>([]);
@@ -237,7 +237,7 @@ const AdminNotificationsControlPage: React.FC = () => {
 
                         <div className="flex items-center gap-3 p-4 bg-emerald-500/5 border border-emerald-500/10 rounded-2xl">
                             <Radio size={20} className="text-emerald-500 animate-pulse" />
-                            <p className="text-[10px] text-emerald-500/80 font-bold uppercase tracking-widest leading-relaxed">
+                            <p className="text-xs text-success font-bold uppercase tracking-widest leading-relaxed">
                                 This message will be pushed instantly to all active Zantara node connections.
                             </p>
                         </div>

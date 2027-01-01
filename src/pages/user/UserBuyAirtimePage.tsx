@@ -6,6 +6,8 @@ import { useWalletStore } from "../../store/wallet/walletStore";
 import { useAuthStore } from "../../store/auth/authStore";
 import { useNavigate } from "react-router-dom";
 import SecurePinModal from "../../components/modals/SecurePinModal";
+import { useFinancialRestriction } from '../../store/financialPolicy';
+import { isFinancialRestriction } from '../../utils/requestErrors';
 import { toast } from "react-hot-toast";
 import { Phone, AlertCircle, Info, TriangleAlert } from "lucide-react";
 import apiClient from "../../services/api/apiClient";
@@ -62,6 +64,7 @@ const UserBuyAirtimePage: React.FC = () => {
     const [phone, setPhone] = useState("");
     const phoneEditedRef = useRef(false);
     const [amount, setAmount] = useState("");
+    const restricted = useFinancialRestriction();
     const [showPinModal, setShowPinModal] = useState(false);
     const [pinError, setPinError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
@@ -207,6 +210,7 @@ const UserBuyAirtimePage: React.FC = () => {
                 })
             });
         } catch (err: any) {
+            if (isFinancialRestriction(err)) return setShowPinModal(false);
             const isTimeout = err.code === 'ECONNABORTED' || (err.message && err.message.toLowerCase().includes('timeout'));
             if (isTimeout) {
                 setShowPinModal(false);
@@ -372,7 +376,7 @@ const UserBuyAirtimePage: React.FC = () => {
                                 </p>
                             </div>
 
-                            <SubmitButton loading={loading} disabled={loading || insufficient || !selectedIdentity || !phone || !amount || previewLoading || previewError}>
+                            <SubmitButton loading={loading} disabled={restricted || loading || insufficient || !selectedIdentity || !phone || !amount || previewLoading || previewError}>
                                 Confirm Top-up
                             </SubmitButton>
                         </div>

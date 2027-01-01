@@ -26,6 +26,9 @@ type Props = {
     showWhenAccountExists?: boolean;
 };
 
+import { useFinancialRestriction } from '../../store/financialPolicy';
+import { isFinancialRestriction } from '../../utils/requestErrors';
+
 const VirtualAccountProvisioningPanel: React.FC<Props> = ({
     virtualAccounts,
     providers,
@@ -38,6 +41,7 @@ const VirtualAccountProvisioningPanel: React.FC<Props> = ({
         requestingVirtualAccounts,
         virtualAccountStatusError,
     } = useWalletStore();
+    const restricted = useFinancialRestriction();
     const [expanded, setExpanded] = React.useState(false);
     const [selectedProvider, setSelectedProvider] = React.useState('');
     const [acceptedVersions, setAcceptedVersions] = React.useState<Record<string, string>>({});
@@ -167,7 +171,8 @@ const VirtualAccountProvisioningPanel: React.FC<Props> = ({
             else if (result.status === 'pending') toast.success('Bank account request submitted');
             else if (result.status === 'action_required') toast.error('Additional consent or account review is required');
             else toast.error('No provider could complete the bank account request');
-        } catch {
+        } catch (error) {
+            if (isFinancialRestriction(error)) return;
             toast.error('Unable to request a bank account. Check availability before trying again.');
         }
     };
@@ -219,6 +224,7 @@ const VirtualAccountProvisioningPanel: React.FC<Props> = ({
                         <button
                             type="button"
                             onClick={() => setExpanded(true)}
+                            disabled={restricted}
                             className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-emerald px-4 py-3 text-xs font-bold text-white transition-colors hover:bg-brand-emerald-600"
                         >
                             <Building2 size={16} />
@@ -322,7 +328,7 @@ const VirtualAccountProvisioningPanel: React.FC<Props> = ({
                             <button
                                 type="button"
                                 onClick={submitRequest}
-                                disabled={!hasEligibleRequest || requestingVirtualAccounts}
+                                disabled={restricted || !hasEligibleRequest || requestingVirtualAccounts}
                                 data-request-bank-account
                                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-emerald px-4 py-3 text-xs font-bold text-white transition-colors hover:bg-brand-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
                             >

@@ -83,7 +83,7 @@ const UserLoginPage: React.FC = () => {
                                     if (errorMsg) setErrorMsg('');
                                 }}
                                 className="block w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-emerald/20 focus:border-brand-emerald/50 transition-all font-medium"
-                                placeholder="08123456789 or alex@zantara.com"
+                                placeholder="Phone or email"
                             />
                         </div>
                     </div>
@@ -162,7 +162,6 @@ const UserLoginPage: React.FC = () => {
                 <Link to="/help" className="hover:text-brand-navy transition-colors">Help</Link>
                 <Link to="/privacy" className="hover:text-brand-navy transition-colors">Privacy</Link>
                 <Link to="/terms" className="hover:text-brand-navy transition-colors">Terms</Link>
-                <Link to="/status" className="hover:text-brand-navy transition-colors">Status</Link>
             </div>
             <p className="mt-3 text-[10px] text-slate-300 font-bold uppercase tracking-[0.2em]">
                 © {new Date().getFullYear()} {settings.SITE_NAME}. All rights reserved.

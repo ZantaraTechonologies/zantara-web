@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as referralService from '../services/referral/referralService';
-import { toast } from 'react-toastify';
+import { toast } from 'react-hot-toast';
 import { privateQueryKey } from '../app/queryClient';
 import { usePrivateQueryContext } from './usePrivateQueryContext';
 
@@ -34,6 +34,8 @@ export const useEarningsHistory = (page = 1, limit = 10) => {
     });
 };
 
+import { isFinancialRestriction } from '../utils/requestErrors';
+
 export const useRedeemEarnings = () => {
     const queryClient = useQueryClient();
     const { userId } = usePrivateQueryContext();
@@ -49,6 +51,7 @@ export const useRedeemEarnings = () => {
             queryClient.invalidateQueries({ queryKey: privateQueryKey(userId, 'txlogs') });
         },
         onError: (error: any) => {
+            if (isFinancialRestriction(error)) return;
             const msg = error.response?.data?.message || 'Failed to transfer referral commissions';
             toast.error(msg);
         }

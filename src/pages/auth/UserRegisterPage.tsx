@@ -308,7 +308,6 @@ const UserRegisterPage: React.FC = () => {
                 <Link to="/help" className="hover:text-brand-navy transition-colors">Help</Link>
                 <Link to="/privacy" className="hover:text-brand-navy transition-colors">Privacy</Link>
                 <Link to="/terms" className="hover:text-brand-navy transition-colors">Terms</Link>
-                <Link to="/status" className="hover:text-brand-navy transition-colors">Status</Link>
             </div>
             <p className="mt-3 text-[10px] text-slate-300 font-bold uppercase tracking-[0.2em]">
                 © {new Date().getFullYear()} {settings.SITE_NAME}. All rights reserved.

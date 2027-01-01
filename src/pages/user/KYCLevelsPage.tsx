@@ -196,7 +196,7 @@ const KYCLevelsPage: React.FC = () => {
             {/* Note */}
             <div className="bg-blue-50/50 p-4 rounded-2xl flex items-start gap-3 border border-blue-100/50">
                  <Info size={16} className="text-blue-500 shrink-0 mt-0.5" />
-                 <p className="text-xs text-blue-700/70 font-medium leading-relaxed">
+                 <p className="text-xs text-info font-medium leading-relaxed">
                     KYC (Know Your Customer) is a mandatory regulatory requirement for all financial institutions in Nigeria. Verification typically takes 2-6 business hours during operation times.
                  </p>
             </div>

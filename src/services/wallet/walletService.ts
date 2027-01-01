@@ -49,7 +49,9 @@ export type FundingMethod = {
 
 export async function getFundingMethods(): Promise<FundingMethod[]> {
     const { data } = await API.get("/wallet/funding-methods");
-    return data?.data || [];
+    if (data?.success !== true || !Array.isArray(data.data) || data.data.some((method: FundingMethod) =>
+        !method?.code || !['test', 'live'].includes(method.environment))) throw new Error('Funding methods unavailable');
+    return data.data;
 }
 
 export async function getLinkedAccounts(): Promise<any[]> {

@@ -1,0 +1,82 @@
+# Zantara — frontend compatibility report
+
+## 1. Executive summary
+
+Local frontend branch `security/phase-ii-frontend-compatibility`, based on `5af99e9`. Reviewed the sibling backend checkout on `security/vps-deployment-hardening`, HEAD `1d75eb2`. The work is in the frontend working tree. No deployment, push, database access, live gateway operation, real payment, backend edit, Render or production change. Tests use local fixtures. Truehost release remains a separate operator action.
+
+## 2. Contrast root causes
+
+Slate/gray foreground utilities changed with `.dark`, while many white cards, tinted status backgrounds and gradient stops stayed light. Very pale slate was used for functional text and placeholders on light surfaces. Bright emerald and warning colors were shared between text, badges and solid controls, including both white and slate button labels. Low alpha, whole-element opacity, implicit form colors and suppressed outlines compounded the problem. The old root theme selection was already class based; adding another theme provider would not have corrected these pairings.
+
+## 3. Design system
+
+Retained the root theme class, Poppins, navy/emerald palette, layout and breakpoints. `src/styles/index.css` defines ink, muted, focus, control, status surfaces and solid/hover colors. `tailwind.config.js` maps semantic classes and legacy utility families separately for text, backgrounds and gradients. Added inverse-panel ink, native form and option defaults, stronger focus/disabled boundaries and a themed toast surface. Replaced several low-alpha or hardcoded page colors. Token tests measure representative 4.5:1 text and 3:1 boundary/focus pairs. These tests do not establish compliance for all rendered elements.
+
+## 4. Interfaces and workflows
+
+Shared styling applies to auth, dashboards, tables, navigation, catalog, gateways, wallets, investments, withdrawals, KYC, messages, support, settings, legal content and system pages. Direct changes include action gating, credential editors, status cards, mobile modal sizing, dashboard claims, transaction refresh, KYC and notification feedback. System Liquidity retains the gateway/provider/user and coverage sections, removes illustrative metrics and requires an explicit balance request because the backend calls external systems. The old reset page only ran a timer and claimed an email had been sent. It now shows support details and the actual availability of web recovery. No reset is initiated.
+
+## 5–8. Monnify assessment, duplication, simplification and approval
+
+The integration uses merchant authentication, contract-bound checkout, transaction verification and signed notifications. Zantara enforces separate isolation, merchant ownership/history, non-creditable payment evidence, explicit approval, role and environment checks. A successful connection test proves neither settlement nor customer eligibility. The adapter and controller are the evidence for this analysis; official developer documentation was blocked by HTTP 403. Full function/route/condition analysis and optional changes are in [BACKEND_CHANGE_PROPOSAL.md](BACKEND_CHANGE_PROPOSAL.md).
+
+The prior UI treated `checkoutValidation.expiresAt` as ongoing validation expiry, labeled a metadata flag as customer eligibility, and displayed the privileged lifecycle even for approved active merchants. The backend only requires timely **approval**, unless an independent approval expiry is present. The browser now uses the server-filtered funding methods by code **and** environment. It treats list failure as unknown and shows deployment restrictions independently. Approved merchants no longer get a recurring checkout prompt. An isolated pending attempt directs the operator to the existing reference; expired evidence is distinct from provider failure. Replacement is a secondary action for inactive non-default records. Failed or ambiguous validation is never retried automatically. Recovery remains separate from approval. The frontend does not reconstruct missing private evidence.
+
+Normal workflow: save an inactive configuration → explicitly test the saved connection → complete applicable merchant verification → activate → select an eligible default. Deactivation preserves history. The merchant endpoints, including TEST, are blocked when staging finances are disabled. No backend rule was removed. No activation or configuration change was sent to any installed gateway. Flutterwave remains under explicit administrator control.
+
+## 9. Gateway, provider, policy and permission compatibility
+
+* Unified payment cards separate activation, environment, configuration, local decryptability, remembered check, explicit authentication result and funding route. No green live state from a stored timestamp. If a failed check overwrote the previous success, the last successful time is unavailable.
+* The provider editor uses the deployed `universal`, `vtpass` and `vas2nets` contracts. Named suppliers such as Ogdams, QuicklySIM, SMEPlug and Autopilot use their saved adapter settings; no name-based endpoints, assumptions or probes were added. Finite zero with measurement evidence is valid. List balances are historical. Only a successful explicit balance request with a timestamp and `fresh` result gets a verification label. Failures preserve dated cached readings where available. Probe results describe reachability, authentication and functionality separately; a HEAD ping or variations response is not proof of authenticated access. A connectivity test does not update balance history.
+* SuperAdmin passive status reads `/api/admin/system/status`. It reports server, database, VTPass, Paystack, financial policy and times, not a live check of every integration. `unhealthy` can include inactive. The shared policy is in memory only, learned from `restricted_in_staging` or exact HTTP 403 `STAGING_FINANCIAL_OPERATIONS_DISABLED`. Other roles have no reliable preflight policy endpoint. A reload clears this knowledge. Purchases, PIN confirmations, funding/verification, virtual-account requests, withdrawals, redemptions, investments, expense entry and privileged merchant actions use the restriction. Reading records and allowed diagnostics remain available. The server is authoritative.
+* Ordinary admins retain permitted transaction, withdrawal, personnel, KYC, support and broadcast workflows. Role/status and commission mutations, withdrawal decisions, system status, diagnostics, gateway/service management, audit, finance and sensitive settings stay behind SuperAdmin controls. Catalog, provider and payment list reads are permitted by the backend for staff, but the existing combined write-heavy screens remain SuperAdmin-only. No new wider access was granted. `role` and `roles` are combined. Disabled user status is `status:false`. The old Add Admin form posted to public customer registration, which assigns `user`; role management now leads to existing personnel records. A nonfunctional Reset PIN button was removed. The customer VTU requery checks ownership; admin refresh uses stored admin reads rather than submitting another user's reference. Protected KYC review now uses the authorized short-lived download, last four digits and `rejectionReason` contract.
+* Axios and React Query normalize policy, permission, validation, service, network and session failures. Current authenticated 401/revoked or expired sessions follow teardown; login rejection does not redirect in a loop. Mutations have no automatic retry. Query retries are limited to one network failure; payment returns stop on policy/client errors and 503, retaining a nonterminal reference. Existing terminal verification behavior is preserved. Switched active-page Toastify callers to the mounted hot-toast renderer. Financial restrictions use one shared dashboard notice rather than an interceptor toast plus repeated mutation alerts.
+
+## 10. Credential and metadata integrity
+
+Monnify's `publicKey` slot holds a merchant API credential even though the registry describes it as text. All key inputs are write-only. Blank fields are omitted; masked/redacted placeholders are rejected. Configuration/decryptability are read from booleans. Explicit provider public-key removal requires a distinct control and confirmation when visible. Blank encrypted credentials mean keep; no secret-clearing protocol is invented. Merchant replacement is distinct and requires fresh credentials, confirmation and reauthentication. Admin transaction detail no longer renders an entire raw record. Rejected Axios configs drop submitted data, authorization headers and session context after session checks.
+
+Edits send changed keys, not the display projection. Unchanged metadata, hidden mappings, auth templates, per-endpoint bodies and defaults are omitted, relying on backend top-level merge. Clearing an enabled saved body explicitly sends null; switching to a bodyless method preserves the stored body. Authentication templates are restricted to supported placeholders. Backend validation, history, new-origin credential requirements and routing fences remain in force. The frontend cannot preserve unknown keys if the server itself filters them on write.
+
+## 11. File inventory
+
+Names below are relative to the given directories. Page/component names without an extension use `.tsx`.
+
+**Added:** `src/components/feedback/FinancialNotice.tsx`, `src/hooks/admin/useSystemStatus.ts`, `src/store/financialPolicy.ts`, `src/utils/{configurationEdits,integrationStatus,requestErrors}.ts`, `tests/phaseIICompatibility.test.mjs`, `FRONTEND_PHASE_II_REPORT.md`, `BACKEND_CHANGE_PROPOSAL.md`.
+
+**Modified:**
+
+* Root: `package-lock.json`, `tailwind.config.js`. `src/`: `main.jsx`, `app/queryClient.ts`, `styles/index.css`, `utils/paymentReturn.ts`, `hooks/{useNotifications,useReferral}.ts`, `routes/AppRoutes.jsx`, `routes/guards/AdminProtectedRoute.jsx`, `layouts/admin/AdminLayout.tsx`, `layouts/user/DashboardLayout.jsx`.
+* `src/components/`: `modals/SecurePinModal`, `navigation/Navbar.jsx`, `onboarding/OnboardingShell`, `wallet/VirtualAccountProvisioningPanel`.
+* `src/services/`: `admin/{adminPaymentGatewayService,adminService}.ts`, `api/apiClient.js`, `wallet/walletService.ts`.
+* `src/pages/admin/`: `AdminDashboardPage`, `AdminKycDetailPage`, `AdminLoginPage`, `AdminNotificationDiagnosticsPage`, `AdminNotificationsControlPage`, `AdminShareholdersPage`, `AdminSupportTicketsPage`, `AdminTransactionDetailPage`, `AdminUserDetailPage`, `AdminWithdrawalDetailPage`, `AdminWithdrawalsPage`, `StatusPage`, `TransactionsPage`.
+* `src/pages/admin/catalog/hub/`: `AdminServiceHubPage`, `CatalogMaintenanceTools`, `CatalogRegistryTab`, `FulfillmentLogicTab`, `PricingStrategyTab`, `VendorGatewaysTab`.
+* `src/pages/admin/finance/`: `AdminPaymentGatewaysPage`, `AdminSystemWalletPage`, `hub/TreasuryLedgerTab`. `src/pages/admin/personnel/hub/`: `UserDirectoryTab`, `VerificationQueueTab`.
+* `src/pages/auth/`: `UserForgotPasswordPage`, `UserLoginPage`, `UserRegisterPage`.
+* `src/pages/user/`: `InvestmentPage`, `InvestmentWithdrawPage`, `KYCLevelsPage`, `KYCStatusPage`, `KYCUploadPage`, `RedeemEarningsPage`, `ReferralProgramPage`, `UserBuyAirtimePage`, `UserBuyBroadbandPage`, `UserBuyCablePage`, `UserBuyDataPage`, `UserBuyElectricityPage`, `UserBuyExamPinPage`, `UserChangePasswordPage`, `UserDashboardPage`, `UserFundWalletPage`, `UserPersonalInfoPage`, `UserPinSetupPage`, `UserProfilePage`, `UserTransactionsPage`, `UserWithdrawPage`.
+* `tests/`: `adminMonnifyMerchantReplacement.test.mjs`, `sessionIsolation.test.mjs`, `vendorGatewayBodies.test.mjs`, `vtuPendingCompatibility.test.mjs`.
+
+## 12. Validation and dependency security
+
+Node 22.14.0. `npm run typecheck` passed. `npm test`: **293 passed, 0 failed, 0 skipped**. `npm run lint` passed (repository ESLint rules target JS/JSX). `git diff --check` passed. `npm run build` with process-local `VITE_API_BASE_URL=https://api-staging.zantara.com.ng` passed in production mode. Vite warned about chunks over 500 kB and the mixed static/dynamic `NotAuthorized` import. No production configuration file was edited.
+
+`npm audit --omit=dev` went from **4 high + 2 moderate to zero**. Compatible lockfile updates include axios 1.23.0, follow-redirects 1.16.3, domutils 4.1.2, react-router and react-router-dom 7.18.8 and sanitize-html 2.19.0. No forced upgrade, new direct dependency or manifest change.
+
+Final reconciliation against the supplied Truehost staging lockfile: production packages already matched. Updated seven development records with their corresponding tarball URLs and SHA-512 integrity values: `@types/sanitize-html` 2.16.1 → 2.16.2, `cross-spawn` 7.0.6 → 7.1.2, `js-yaml` 4.3.2 → 4.3.3, `postcss-selector-parser` 6.1.5 → 6.1.6, `semver` 6.3.1 → 6.3.2, `vite` 7.3.7 → 7.3.8, `ws` 8.21.3 → 8.23.4. Removed seven obsolete nested parser entries and `cssesc`. No same-version integrity or source mismatches. All 468 package entries and the file bytes match the supplied copy. `npm ci` and the checks above passed on the reconciled tree. The separate full audit still reports two moderate development findings (`glob`, `minimatch`) and two high development findings (`parse5`, `jsdom`); npm proposes a breaking jsdom upgrade for the latter pair. No forced changes were applied.
+
+## 13. Visual and browser verification
+
+Local production assets, headless Chrome via temporary Playwright Core outside the repository. API calls intercepted with synthetic fixtures; no remote accounts or submissions. Desktop **1366×900**, mobile **390×844**, light and dark. Render, horizontal width and sampled text/background checks covered 20 views/states in each combination: customer and admin login, registration, forgot password, customer and admin dashboards, fund wallet, services hub, profile, new support ticket, ledger, payment cards, new gateway modal, vendor tab and edit modal, passive system status, denied staff access to status, staff withdrawal detail, KYC detail and idle liquidity. Some supporting reads used empty fixtures. No automatic external balance/test endpoint was requested. The staff withdrawal fixture had no approval control.
+
+Screenshot review sampled both dashboards, customer login, registration, funding, gateway cards, provider tab, both editor dialogs, passive status and restricted access. Fixed a 3.7:1 customer referral caption, crowded mobile placeholders/status labels and provider dialog sizing. Sampled solid-background text checks found no remaining flags in these runs. This check skips gradients, hidden content and complex compositing; it is **not site-wide WCAG certification**.
+
+## 14. Remaining limitations
+
+No authenticated Truehost verification, real supplier diagnostics, payment/settlement, document download, notification dispatch, credential save or financial mutation was performed. Browser coverage did not verify all table data, hover/focus combinations, native device controls, long translations, permission combinations, recovery dialogs, service purchases, investment flows, shareholder decisions, KYC upload, settings, legal editor, notification and support detail screens. Recheck these with suitable non-sensitive fixtures and assistive technology. No successful test history can be reconstructed after the backend overwrites it. Independent provider-document review remains open.
+
+## 15. Release and rollback
+
+1. The supplied Truehost lockfile has been reconciled. If the server copy changes before release, repeat the comparison and clean-install checks. Include the new files in the release review.
+2. Back up the current staging frontend artifact, lockfile and release reference. Build in a clean workspace with Node 22.14.x, `npm ci` and the HTTPS **staging API origin**, without `/api` or `:8001` in the build variable. The server reverse proxy owns port 8001. Keep financial restrictions in place.
+3. On explicit authorization publish only the reviewed static build to staging using the operator's existing release process. Check asset and SPA fallback routing, both themes, admin distinctions, passive health, TEST labels, Flutterwave inactivity and restriction notices. Do not run a financial transaction as a smoke test.
+4. To roll back, restore the prior complete staging static artifact and matching release/lockfile, refresh cached HTML/assets and repeat read-only checks. No database migration or backend rollback is required. A frontend rollback does not undo administrator configuration writes.

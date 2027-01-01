@@ -54,8 +54,8 @@ const AdminServiceHubPage: React.FC = () => {
                         <Activity size={18} />
                     </div>
                     <div>
-                        <p className="text-[8px] font-black text-slate-600 uppercase tracking-widest leading-none">Catalog Status</p>
-                        <p className="text-xs font-black text-slate-900 mt-1 uppercase tracking-tighter">Synchronized & Live</p>
+                        <p className="text-[10px] font-black text-muted uppercase tracking-widest leading-none">Catalog section</p>
+                        <p className="text-xs font-black text-heading mt-1 uppercase tracking-tighter">{tabs.find(tab => tab.id === activeTab)?.label}</p>
                     </div>
                 </div>
             </div>

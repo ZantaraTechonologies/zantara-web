@@ -15,7 +15,11 @@ import { useInvestmentSummary, useRequestDividendWithdrawal } from '../../hooks/
 import { toast } from 'react-hot-toast';
 import SecurePinModal from '../../components/modals/SecurePinModal';
 
+import { useFinancialRestriction } from '../../store/financialPolicy';
+import { isFinancialRestriction } from '../../utils/requestErrors';
+
 const InvestmentWithdrawPage: React.FC = () => {
+    const restricted = useFinancialRestriction();
     const navigate = useNavigate();
     const [step, setStep] = useState(1);
     const [amount, setAmount] = useState('');
@@ -52,7 +56,7 @@ const InvestmentWithdrawPage: React.FC = () => {
                 setIsPinModalOpen(false);
             },
             onError: (err: any) => {
-                toast.error(err.response?.data?.message || 'Payout request failed');
+                if (!isFinancialRestriction(err)) toast.error(err.response?.data?.message || 'Payout request failed');
                 setIsPinModalOpen(false);
             }
         });
@@ -140,7 +144,7 @@ const InvestmentWithdrawPage: React.FC = () => {
                             {Number(amount) > 0 && (
                                 <div className="bg-emerald-50 rounded-2xl p-6 border border-emerald-100/50 flex justify-between items-center animate-in fade-in zoom-in duration-300">
                                     <div className="space-y-1">
-                                        <p className="text-[10px] font-black text-emerald-900/40 uppercase tracking-widest">Estimated Payout</p>
+                                        <p className="text-xs font-black text-success uppercase tracking-widest">Estimated Payout</p>
                                         <p className="text-2xl font-black text-emerald-600">{currency}{netAmount.toLocaleString()}</p>
                                     </div>
                                     <ShieldCheck className="text-emerald-300" size={32} />
@@ -200,7 +204,7 @@ const InvestmentWithdrawPage: React.FC = () => {
                     </div>
 
                     <button 
-                        disabled={!amount || !selectedBank || Number(amount) <= 0 || Number(amount) > balance}
+                        disabled={restricted || !amount || !selectedBank || Number(amount) <= 0 || Number(amount) > balance}
                         onClick={() => setIsPinModalOpen(true)}
                         className={`w-full text-white py-6 rounded-[1.5rem] font-black uppercase tracking-widest text-xs transition-all shadow-btn disabled:opacity-20 disabled:pointer-events-none active:scale-[0.98] ${source === 'referral' ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-200' : 'bg-brand-emerald hover:bg-brand-emerald-600'}`}
                     >

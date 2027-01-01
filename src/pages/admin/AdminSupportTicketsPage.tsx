@@ -123,7 +123,7 @@ const AdminSupportTicketsPage: React.FC = () => {
                                         <Clock size={12} />
                                         <span className="text-[10px] font-bold uppercase tracking-widest">{ticket.updatedAt}</span>
                                     </div>
-                                    <p className="text-[10px] text-emerald-500/80 font-bold tracking-widest uppercase">ID: {ticket._id?.slice(-6).toUpperCase()}</p>
+                                    <p className="text-xs text-success font-bold tracking-widest uppercase">ID: {ticket._id?.slice(-6).toUpperCase()}</p>
                                 </div>
                                 <ChevronRight className="text-slate-700 group-hover:text-emerald-500 group-hover:translate-x-1 transition-all" size={20} />
                             </div>

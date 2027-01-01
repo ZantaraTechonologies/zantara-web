@@ -51,9 +51,8 @@ const AdminNotificationDiagnosticsPage: React.FC = () => {
         setTestingChannel(channel);
         try {
             const res = await apiClient.post('/admin/notifications/test', { channel });
-            if (res.data.success) {
-                toast.success(`Test ${channel} notification sent! Check your logs/device.`);
-            }
+            if (res.data?.success !== true) throw new Error('Test initiation not confirmed.');
+            toast.success(`Test ${channel} notification requested. Delivery is not confirmed.`);
         } catch (err: any) {
             toast.error(`Test failed: ${err.response?.data?.message || err.message}`);
         } finally {
@@ -215,7 +214,7 @@ const AdminNotificationDiagnosticsPage: React.FC = () => {
                 <AlertTriangle className="w-6 h-6 text-amber-500 shrink-0" />
                 <div className="text-sm">
                     <p className="text-amber-500 font-semibold">Important Note on Testing</p>
-                    <p className="text-amber-600/70 mt-1 leading-relaxed">
+                    <p className="text-warning mt-1 leading-relaxed">
                         Test notifications are sent to <span className="font-bold underline">your</span> account. Make sure your email and phone number are correctly set in your profile. 
                         Push notifications will only arrive if you have granted permissions and are using a physical device (not an emulator or Expo Go).
                     </p>

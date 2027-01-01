@@ -149,13 +149,13 @@ const UserDashboardPage: React.FC = () => {
         switch (type) {
             case 'critical':
                 return {
-                    headerBg: 'bg-[#E05454]',
-                    badgeClass: 'bg-[#d94444] text-white',
+                    headerBg: 'bg-red-500',
+                    badgeClass: 'bg-red-600 text-white',
                     icon: AlertTriangle,
                     iconColor: 'text-white',
                     badge: 'CRITICAL ALERT',
-                    btnClass: 'bg-[#E05454] hover:bg-[#d94444] focus:ring-red-300',
-                    accentDot: 'bg-[#E05454]',
+                    btnClass: 'bg-red-500 hover:bg-red-600 focus:ring-red-300',
+                    accentDot: 'bg-red-500',
                 };
             case 'warning':
                 return {
@@ -309,7 +309,7 @@ const UserDashboardPage: React.FC = () => {
                     </div>
                     <div className="space-y-1">
                         <p className="text-slate-500 font-medium flex items-center gap-2 text-sm">
-                            System Online: Hello, <span className="text-slate-900 font-bold">{user?.name || 'User'}</span>
+                            Hello, <span className="text-slate-900 font-bold">{user?.name || 'User'}</span>
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                         </p>
                         <div className="flex items-center gap-2">
@@ -541,7 +541,7 @@ const UserDashboardPage: React.FC = () => {
                                     </div>
                                 </div>
                             </div>
-                            <p className="text-[10px] text-emerald-700/70 font-medium leading-relaxed">
+                            <p className="text-xs text-success font-medium leading-relaxed">
                                 Share your code and earn referral commissions on eligible purchases made by people who sign up with it.
                             </p>
                             <Link to="/app/referral" className="w-full flex items-center justify-center py-3 bg-brand-emerald text-white rounded-xl font-bold text-xs hover:bg-brand-emerald-600 transition-colors uppercase tracking-widest shadow-btn">

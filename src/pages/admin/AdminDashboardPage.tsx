@@ -20,10 +20,13 @@ import {
     CreditCard
 } from 'lucide-react';
 import { useAdminStore } from '../../store/admin/adminStore';
+import { useAuthStore } from '../../store/auth/authStore';
+import { hasAnyRole } from '../../utils/access';
 import { useWalletStore } from '../../store/wallet/walletStore';
 import { CardSkeleton, ListSkeleton } from '../../components/feedback/Skeletons';
 
 const AdminDashboardPage: React.FC = () => {
+    const isSuperAdmin = useAuthStore(state => hasAnyRole(state.user, ['superAdmin']));
     const { stats, loadingStats, fetchDashboardStats, error, pendingKycCount, pendingWithdrawalsCount } = useAdminStore();
     const { currency, fetchBalance } = useWalletStore();
     const [timeframe, setTimeframe] = React.useState(7);
@@ -47,32 +50,26 @@ const AdminDashboardPage: React.FC = () => {
     ];
 
     const toolbox = [
-        { name: 'ADD ADMIN', icon: UserPlus, color: 'text-emerald-500', bg: 'bg-emerald-500/10', link: '/admin/register' },
-        { name: 'EXPORT LOGS', icon: FileText, color: 'text-slate-400', bg: 'bg-slate-100', link: '/admin/audit' },
+        { name: 'MANAGE ROLES', icon: UserPlus, color: 'text-emerald-500', bg: 'bg-emerald-500/10', link: '/admin/personnel/hub' },
+        { name: 'AUDIT LOGS', icon: FileText, color: 'text-slate-400', bg: 'bg-slate-100', link: '/admin/audit-logs' },
         { name: 'BROADCAST', icon: Radio, color: 'text-emerald-600', bg: 'bg-emerald-500/10', link: '/admin/notifications' },
-        { name: 'MAINTENANCE', icon: Zap, color: 'text-red-500', bg: 'bg-red-500/10', border: 'border-red-500/20', link: '/admin/status' },
-    ];
+        { name: 'SYSTEM STATUS', icon: Zap, color: 'text-info', bg: 'bg-info', link: '/admin/status' },
+    ].filter(item => isSuperAdmin || item.link === '/admin/notifications');
 
     return (
         <div className="bg-slate-50 min-h-screen font-sans text-slate-500">
-            {/* System Status Banner Simulation */}
-            <div className="bg-emerald-500 text-slate-950 text-[10px] font-bold uppercase tracking-[0.3em] py-2 text-center flex items-center justify-center gap-2">
-                <div className="w-1.5 h-1.5 bg-slate-950 rounded-full animate-ping"></div>
-                ALL SYSTEMS OPERATIONAL: ZANTARA CLOUD INFRASTRUCTURE HEALTHY
-            </div>
 
             <div className="p-4 sm:p-6 lg:p-8 space-y-5">
                 {/* Header Row */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                     <div>
                         <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Command Center</h1>
-                        <p className="text-slate-500 text-xs font-bold tracking-widest mt-1 uppercase">L3 Access: Verified System Administrator</p>
+                        <p className="text-muted text-xs font-bold tracking-widest mt-1 uppercase">{isSuperAdmin ? 'Super Administrator' : 'Administrator'}</p>
                     </div>
                     
                     <div className="flex items-center gap-4">
                         <div className="flex items-center gap-3 bg-surface border border-slate-200 px-5 py-2.5 rounded-2xl">
-                            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-                            <span className="text-emerald-600 font-bold text-[10px] uppercase tracking-[0.2em]">Live Connection</span>
+                            <span className="text-muted font-bold text-xs">{loadingStats ? 'Loading…' : error ? 'Stats unavailable' : 'Dashboard snapshot'}</span>
                         </div>
                     </div>
                 </div>
@@ -82,7 +79,7 @@ const AdminDashboardPage: React.FC = () => {
                         <AlertCircle className="text-red-500 w-5 h-5 flex-shrink-0" />
                         <div>
                             <p className="text-red-500 font-bold text-sm">Dashboard Sync Error</p>
-                            <p className="text-red-600/70 text-xs">
+                            <p className="text-danger text-xs">
                                 {error}. Please verify your connection status and ensure you are logged in correctly.
                             </p>
                         </div>
@@ -93,7 +90,7 @@ const AdminDashboardPage: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
                     {loadingStats ? (
                         Array(6).fill(0).map((_, i) => <CardSkeleton key={i} />)
-                    ) : kpis.map((kpi, i) => (
+                    ) : kpis.filter(kpi => isSuperAdmin || !kpi.link.startsWith('/admin/business')).map((kpi, i) => (
                         <Link to={kpi.link} key={i} className={`bg-surface border p-5 rounded-2xl shadow-sm space-y-3 hover:border-emerald-500/30 transition-all group block ${kpi.critical ? 'border-red-500/20 bg-red-500/5' : 'border-slate-200'}`}>
                             <div className="flex justify-between items-start">
                                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{kpi.label}</span>
@@ -217,7 +214,7 @@ const AdminDashboardPage: React.FC = () => {
                                         })()}
                                     </svg>
                                 ) : (
-                                    <div className="flex flex-col items-center gap-2 opacity-30">
+                                    <div className="flex flex-col items-center gap-2 text-muted">
                                         <Activity size={40} className="text-emerald-500" />
                                         <p className="text-xs font-bold text-emerald-500 uppercase tracking-widest">Awaiting Pulse Data</p>
                                     </div>
@@ -234,10 +231,10 @@ const AdminDashboardPage: React.FC = () => {
                                         {pendingKycCount + pendingWithdrawalsCount} Action Items
                                     </span>
                                 </div>
-                                <Link to="/admin/status" className="text-emerald-600 font-bold text-sm tracking-tight hover:underline flex items-center gap-1 group">
+                                {isSuperAdmin && <Link to="/admin/status" className="text-emerald-600 font-bold text-sm tracking-tight hover:underline flex items-center gap-1 group">
                                     View Monitoring Pool
                                     <ChevronRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
-                                </Link>
+                                </Link>}
                             </div>
 
                             <div className="overflow-x-auto">
@@ -265,12 +262,12 @@ const AdminDashboardPage: React.FC = () => {
                                                     {new Date(row.time).toLocaleDateString()}
                                                 </td>
                                                 <td className="px-4 py-3">
-                                                    <span className={`${row.statusColor} text-[10px] font-bold px-3 py-1 rounded-lg tracking-widest opacity-80`}>
+                                                    <span className={`${row.statusColor.includes('red') ? 'text-danger bg-danger' : 'text-warning bg-warning'} text-[10px] font-bold px-3 py-1 rounded-lg tracking-widest`}>
                                                         {row.status}
                                                     </span>
                                                 </td>
                                                 <td className="px-4 py-3 text-right">
-                                                    {row.link ? (
+                                                    {['/admin/kyc', '/admin/withdrawals'].includes(row.link) ? (
                                                         <Link to={row.link} className="bg-emerald-500 text-slate-950 text-[10px] font-bold px-4 py-2 rounded-xl hover:bg-emerald-400 transition-all shadow-sm inline-block">
                                                             Investigate
                                                         </Link>

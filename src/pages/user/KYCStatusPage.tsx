@@ -74,7 +74,7 @@ const KYCStatusPage: React.FC = () => {
                         </div>
                         <div className="space-y-2">
                              <h2 className="text-2xl font-black text-slate-900 tracking-tight">Verification Failed</h2>
-                             <p className="text-red-600/70 font-medium">{message || "The documents provided were not clear or didn't match our records."}</p>
+                             <p className="text-danger font-medium">{message || "The documents provided were not clear or didn't match our records."}</p>
                         </div>
                         <div className="pt-4 flex flex-col gap-3">
                              <SubmitButton onClick={() => navigate('/app/kyc/upload')}>

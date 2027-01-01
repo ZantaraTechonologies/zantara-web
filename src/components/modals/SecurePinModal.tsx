@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useFinancialRestriction } from '../../store/financialPolicy';
 import { ShieldCheck, X, Lock, AlertCircle } from 'lucide-react';
 
 interface SecurePinModalProps {
@@ -18,6 +19,7 @@ const SecurePinModal: React.FC<SecurePinModalProps> = ({
     title = "Transaction Security",
     error
 }) => {
+    const restricted = useFinancialRestriction();
     const [pin, setPin] = useState(['', '', '', '']);
     const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
     const clearPin = () => setPin(['', '', '', '']);
@@ -31,7 +33,7 @@ const SecurePinModal: React.FC<SecurePinModalProps> = ({
         }
     }, [isOpen]);
 
-    if (!isOpen) return null;
+    if (!isOpen || restricted) return null;
 
     const handleChange = (idx: number, value: string) => {
         if (!/^\d*$/.test(value)) return;

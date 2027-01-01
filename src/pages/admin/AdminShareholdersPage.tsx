@@ -32,7 +32,10 @@ import { format } from 'date-fns';
 import { toast } from 'react-hot-toast';
 import { ListSkeleton } from '../../components/feedback/Skeletons';
 
+import { useFinancialRestriction } from '../../store/financialPolicy';
+
 const AdminShareholdersPage: React.FC = () => {
+    const restricted = useFinancialRestriction();
     const { currency } = useWalletStore();
     const [activeTab, setActiveTab] = useState<'overview' | 'exits' | 'withdrawals'>('overview');
     const [search, setSearch] = useState('');
@@ -57,7 +60,7 @@ const AdminShareholdersPage: React.FC = () => {
                     toast.error(res.data.message, { icon: '⚠️', duration: 5000 });
                 }
             },
-            onError: (err: any) => toast.error(err.response?.data?.message || 'Shareholder dividend distribution failed')
+            onError: (err: any) => { if (!useFinancialRestriction.getState()) toast.error(err.message || 'Distribution not confirmed'); }
         });
     };
 
@@ -65,7 +68,7 @@ const AdminShareholdersPage: React.FC = () => {
         const note = window.prompt(`Enter admin note for ${action}:`);
         processExit({ id, action, adminNote: note || '' }, {
             onSuccess: () => toast.success(`Exit request ${action}`),
-            onError: (err: any) => toast.error(err.response?.data?.message || 'Action failed')
+            onError: (err: any) => { if (!useFinancialRestriction.getState()) toast.error(err.message || 'Action not confirmed'); }
         });
     };
 
@@ -73,7 +76,7 @@ const AdminShareholdersPage: React.FC = () => {
         const note = window.prompt(`Enter admin note for ${action}:`);
         processWithdrawal({ id, action, adminNote: note || '' }, {
             onSuccess: () => toast.success(`Withdrawal ${action}`),
-            onError: (err: any) => toast.error(err.response?.data?.message || 'Action failed')
+            onError: (err: any) => { if (!useFinancialRestriction.getState()) toast.error(err.message || 'Action not confirmed'); }
         });
     };
 
@@ -97,7 +100,7 @@ const AdminShareholdersPage: React.FC = () => {
                 <div className="flex gap-4">
                     <button 
                         onClick={handleTriggerPayout}
-                        disabled={triggeringPayout}
+                        disabled={restricted || triggeringPayout}
                         className="bg-emerald-500 text-slate-950 px-5 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-emerald-400 transition-all flex items-center gap-2 shadow-xl shadow-emerald-500/20 active:scale-95 disabled:opacity-50"
                     >
                         <RefreshCw size={16} className={triggeringPayout ? 'animate-spin' : ''} />
@@ -199,7 +202,7 @@ const AdminShareholdersPage: React.FC = () => {
                                             <td className="py-6 px-8">
                                                 <div className="space-y-1">
                                                     <p className="text-sm font-black text-emerald-500">{user.sharesOwned} Shares</p>
-                                                    {user.frozenShares > 0 && <p className="text-[9px] text-amber-500/60 font-black uppercase tracking-widest">{user.frozenShares} in Share Exit Request</p>}
+                                                    {user.frozenShares > 0 && <p className="text-xs text-warning font-black uppercase tracking-widest">{user.frozenShares} in Share Exit Request</p>}
                                                 </div>
                                             </td>
                                             <td className="py-6 px-8">
@@ -243,8 +246,8 @@ const AdminShareholdersPage: React.FC = () => {
                                                     <span className="bg-slate-100 px-3 py-1 rounded-lg">Net Share Exit Amount: <span className="text-slate-900">{currency}{req.netAmount.toLocaleString()}</span></span>
                                                 </div>
                                                 <div className="flex items-center gap-2 mt-2">
-                                                    <Clock size={12} className="text-amber-500/50" />
-                                                    <span className="text-[10px] font-bold text-amber-500/60 uppercase tracking-tighter">Minimum Holding Period Ended: {format(new Date(req.lockExpiresAt), 'MMM dd, yyyy')}</span>
+                                                <Clock size={12} className="text-warning" />
+                                                <span className="text-xs font-bold text-warning uppercase tracking-tighter">Minimum Holding Period Ended: {format(new Date(req.lockExpiresAt), 'MMM dd, yyyy')}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -252,14 +255,14 @@ const AdminShareholdersPage: React.FC = () => {
                                         <div className="flex items-center gap-3">
                                             <button 
                                                 onClick={() => handleProcessExit(req._id, 'rejected')}
-                                                disabled={processingExit}
+                                                disabled={restricted || processingExit}
                                                 className="px-6 py-4 rounded-2xl bg-surface border border-slate-200 text-[10px] font-black uppercase tracking-widest text-slate-500 hover:text-rose-500 hover:border-rose-500/20 transition-all active:scale-95"
                                             >
                                                 Deny Request
                                             </button>
                                             <button 
                                                 onClick={() => handleProcessExit(req._id, 'approved')}
-                                                disabled={processingExit}
+                                                disabled={restricted || processingExit}
                                                 className="px-6 py-4 rounded-2xl bg-emerald-500 text-slate-950 text-[10px] font-black uppercase tracking-widest hover:bg-emerald-400 transition-all shadow-xl shadow-emerald-500/20 active:scale-95"
                                             >
                                                 Approve Share Exit
@@ -303,14 +306,14 @@ const AdminShareholdersPage: React.FC = () => {
                                         <div className="flex items-center gap-3">
                                             <button 
                                                 onClick={() => handleProcessWithdrawal(req._id, 'rejected')}
-                                                disabled={processingWithdrawal}
+                                                disabled={restricted || processingWithdrawal}
                                                 className="px-6 py-4 rounded-2xl bg-surface border border-slate-200 text-[10px] font-black uppercase tracking-widest text-slate-500 hover:text-rose-500 hover:border-rose-500/20 transition-all active:scale-95"
                                             >
                                                 Void Payout
                                             </button>
                                             <button 
                                                 onClick={() => handleProcessWithdrawal(req._id, 'approved')}
-                                                disabled={processingWithdrawal}
+                                                disabled={restricted || processingWithdrawal}
                                                 className="px-6 py-4 rounded-2xl bg-emerald-500 text-slate-950 text-[10px] font-black uppercase tracking-widest hover:bg-emerald-400 transition-all shadow-xl shadow-emerald-500/20 active:scale-95"
                                             >
                                                 Mark as Sent

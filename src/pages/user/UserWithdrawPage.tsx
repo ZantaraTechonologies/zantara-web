@@ -13,7 +13,11 @@ import { useNavigate } from 'react-router-dom';
 import { useWalletStore } from '../../store/wallet/walletStore';
 import * as walletService from '../../services/wallet/walletService';
 
+import { useFinancialRestriction } from '../../store/financialPolicy';
+import { isFinancialRestriction } from '../../utils/requestErrors';
+
 const UserWithdrawPage: React.FC = () => {
+    const restricted = useFinancialRestriction();
     const navigate = useNavigate();
     const [step, setStep] = useState(1);
     const [amount, setAmount] = useState('');
@@ -53,9 +57,11 @@ const UserWithdrawPage: React.FC = () => {
             };
 
             const data = await walletService.requestWithdrawal(payload);
+            if (data?.request?.status !== 'pending') throw new Error('Request not confirmed. Check withdrawal history before retrying.');
             setWithdrawalRes(data.request);
             setStep(3); // Success state
         } catch (error: any) {
+            if (isFinancialRestriction(error)) { setStep(1); setPin(['', '', '', '']); return; }
             alert(error.response?.data?.message || error.message || 'Withdrawal failed');
         } finally {
             setPin(['', '', '', '']);
@@ -140,7 +146,7 @@ const UserWithdrawPage: React.FC = () => {
                     </div>
 
                     <button 
-                        disabled={!amount || !selectedBank || Number(amount) <= 0 || Number(amount) > balance}
+                        disabled={restricted || !amount || !selectedBank || Number(amount) <= 0 || Number(amount) > balance}
                         onClick={() => setStep(2)}
                         className="w-full bg-brand-emerald text-white py-3.5 rounded-xl font-bold uppercase tracking-widest text-[11px] hover:bg-brand-emerald-600 transition-all shadow-btn disabled:opacity-30 disabled:pointer-events-none"
                     >
@@ -176,7 +182,7 @@ const UserWithdrawPage: React.FC = () => {
 
                     <div className="pt-4 space-y-4">
                         <button 
-                            disabled={pin.some(p => !p) || submitting}
+                            disabled={restricted || pin.some(p => !p) || submitting}
                             onClick={handleWithdraw}
                             className="w-full bg-brand-emerald text-white py-3.5 rounded-xl font-bold uppercase tracking-widest text-[11px] hover:bg-brand-emerald-600 transition-all shadow-btn disabled:opacity-30"
                         >

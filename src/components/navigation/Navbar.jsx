@@ -7,6 +7,7 @@ import { useSiteSettings } from "../../app/SiteSettingsContext";
 import { usePublicShareholdingAvailability } from "../../hooks/useInvestment";
 import SiteLogo from "../common/SiteLogo";
 import ThemeToggle from "../common/ThemeToggle";
+import { hasAnyRole } from '../../utils/access';
 
 export default function Navbar({ adminMenuItems = [] }) {
     const { settings } = useSiteSettings();
@@ -88,7 +89,7 @@ export default function Navbar({ adminMenuItems = [] }) {
                                         <div className="text-xs font-bold text-brand-navy leading-none">{isAdmin ? 'Admin Operator' : (user?.name || 'User')}</div>
                                         <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1">
                                             {isAdmin
-                                                ? 'Full Access'
+                                                ? (hasAnyRole(user, ['superAdmin']) ? 'Super Administrator' : 'Administrator')
                                                 : user?.kycStatus === 'verified'
                                                     ? 'KYC Verified'
                                                     : user?.kycStatus === 'pending'

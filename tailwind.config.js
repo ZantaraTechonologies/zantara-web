@@ -1,3 +1,20 @@
+const token = name => `rgb(var(--${name}) / <alpha-value>)`;
+const tones = {
+    emerald: 'success', green: 'success', teal: 'success',
+    red: 'danger', rose: 'danger', orange: 'warning', amber: 'warning', yellow: 'warning',
+    blue: 'info', sky: 'info', indigo: 'accent', purple: 'accent', violet: 'accent',
+};
+// Map legacy utilities by use, not by hue alone: ink, tint and solid actions
+// need different contrast partners. Leave borders, charts and shadows independent.
+const shades = (steps, value) => Object.fromEntries(steps.map(step => [step, value]));
+const toneScale = make => Object.fromEntries(Object.entries(tones).map(([color, tone]) => [color, make(tone)]));
+const ink = tone => shades([400, 500, 600, 700, 800, 900, 950], token(tone));
+const fills = tone => ({
+    ...shades([50, 100, 200], token(`${tone}-surface`)),
+    ...shades([400, 500], token(`${tone}-solid`)),
+    600: token(`${tone}-strong`),
+});
+
 export default {
     darkMode: 'class',
     content: [
@@ -42,6 +59,10 @@ export default {
                 surface: 'rgb(var(--surface) / <alpha-value>)',
             },
             backgroundColor: {
+                ...toneScale(fills),
+                white: token('surface'),
+                success: token('success-surface'), warning: token('warning-surface'),
+                danger: token('danger-surface'), info: token('info-surface'),
                 surface: 'rgb(var(--surface) / <alpha-value>)',
                 slate: {
                     50: 'rgb(var(--bg-slate-50) / <alpha-value>)',
@@ -57,10 +78,19 @@ export default {
                     950: '#020617',
                 },
                 brand: {
+                    emerald: { ...fills('success'), DEFAULT: token('success-solid') },
                     mint: 'rgb(var(--brand-mint) / <alpha-value>)',
                 },
             },
+            gradientColorStops: {
+                white: token('surface'),
+                slate: { 50: token('bg-slate-50'), 100: token('bg-slate-100') },
+                brand: { mint: token('brand-mint') },
+            },
             textColor: {
+                ...toneScale(ink),
+                body: token('text-slate-700'), muted: token('muted'), heading: token('text-brand-navy'),
+                success: token('success'), warning: token('warning'), danger: token('danger'), info: token('info'),
                 slate: {
                     50: '#ffffff',
                     100: 'rgb(var(--text-slate-100) / <alpha-value>)',
@@ -88,6 +118,7 @@ export default {
                     950: 'rgb(var(--text-slate-950) / <alpha-value>)',
                 },
                 brand: {
+                    emerald: { ...ink('success'), DEFAULT: token('success') },
                     navy: {
                         DEFAULT: 'rgb(var(--text-brand-navy) / <alpha-value>)',
                     },

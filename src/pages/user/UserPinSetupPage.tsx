@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import * as userService from '../../services/user/userService';
 import { useAuthStore } from '../../store/auth/authStore';
-import { toast } from 'react-toastify';
+import { toast } from 'react-hot-toast';
 import { ShieldCheck, ArrowLeft, Lock, Save, Key } from 'lucide-react';
 import { SubmitButton } from '../../components/buy/Buy';
 import { getPostLoginPath } from '../../utils/sessionRouteState';
